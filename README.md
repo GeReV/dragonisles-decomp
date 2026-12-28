@@ -62,7 +62,7 @@ the released files. `scripts/lib/tpcmp/delta.py` has the bytes.
 | `scripts/pasbuild`, `scripts/asmbuild`, `scripts/tpcmp` | build a program of `src`; assemble `TIMER.ASM`; compare a build with the original (see Building) |
 | `scripts/release-delta` | applies the known difference to a build |
 | `scripts/rsc-dump` | checks and decodes the data files |
-| `scripts/callsites` | lists the calls to a routine of `ISLE.EXE`, with the instructions before each; `rsc-dump` uses it |
+| `scripts/callsites` | lists the calls to a routine of `ISLE.EXE`, with the instructions before each |
 | `scripts/rtl-rawcheck` | byte-walks the runtime segments of a build against the original (see `docs/RUNTIME.md`) |
 | `scripts/ghidra/ImportSymbols.java` | a Ghidra script that applies `symbols/ISLE/` to an import of `ISLE.EXE` (see Ghidra) |
 | `imhex/` | ImHex patterns for the data files (see ImHex) |
@@ -82,7 +82,7 @@ Each global has a matching `{ GLOBAL: ISLE 2690:xxxx name }`. Hebrew text in the
 
 `rsc-dump` is a single-file Python script (Python 3.11+, standard library only). It runs under
 [uv](https://docs.astral.sh/uv/) via its shebang, or as `python3 scripts/rsc-dump`. It takes the places, counts and palettes
-from `ISLE.EXE`, which it disassembles with `ndisasm` (from [NASM](https://www.nasm.us/)), so that must be on `PATH`.
+from the code and data of `ISLE.EXE`.
 
 ```sh
 make resources                    # -> build/resources/
@@ -100,7 +100,7 @@ The build runs Borland's command-line tools under DOSBox-X. Neither is distribut
 You need:
 
 - GNU make, for the targets below (optional: the scripts can be run directly);
-- `ndisasm` (from NASM), for `make resources` and `make test`;
+- `ndisasm` (from [NASM](https://www.nasm.us/)), only for `scripts/callsites`;
 - [uv](https://docs.astral.sh/uv/), which runs the Python tools and fetches their one dependency (capstone, for `tpcmp`);
 - Turbo Pascal 6.0, the 10-23-1990 release. Only two files are used. Put them in `toolchain/tp60-1990/`:
 
@@ -130,14 +130,23 @@ make clean      # remove build/
 ```
 
 `make` rebuilds when a file in `src` changes. `make run` copies the data files and, once, `SETUP.DAT` beside the
-built EXE, so settings, scores and saved games persist between runs. Pass extra DOSBox-X options with `DOSBOX_ARGS='...'`. Underneath,
-`scripts/pasbuild FILE.PAS` builds any program of `src`, the harnesses included.
+built EXE, so settings, scores and saved games persist between runs. Pass extra DOSBox-X
+options with `DOSBOX_ARGS='...'`.
+
+Underneath, `scripts/pasbuild FILE.PAS` builds any program of `src`, the harnesses included. One that uses the sound unit
+needs the timer module first:
+
+```sh
+scripts/asmbuild src/TIMER.ASM --out build/obj
+scripts/pasbuild src/ISLE.PAS --units build/obj
+```
 
 ### Comparing with the original
 
 `scripts/tpcmp` compares a build with the original routine by routine. It reports each one as EXACT (same bytes),
 EQUAL (same after relocations, call targets and data addresses are mapped through `symbols/ISLE/`), or a match
-percentage, with an instruction diff on request. It also compares the typed constants byte for byte. It guided the
+percentage, with an instruction diff on request. It also compares the typed constants byte for byte, where it can
+place them. It guided the
 work while the build was not yet identical.
 
 ```sh
@@ -153,10 +162,12 @@ the harnesses rely on.
 ### Tests
 
 ```sh
-make test       # or: scripts/tests/tpcmp/run-tests [pytest args]
+make test                                    # both suites
+scripts/tests/tpcmp/run-tests [pytest args]  # the comparison tool and the builds
+scripts/tests/rsc-dump/run-tests             # the resource decoder
 ```
 
-The suite builds the fixtures, the harnesses and the whole game, so it needs the toolchain and `orig/`. One test
+The first suite builds the fixtures, the harnesses and the whole game, so it needs the toolchain and `orig/`. One test
 asserts that the build, with the known difference, is byte-identical to `orig/released/ISLE.EXE`.
 
 `scripts/lib/tpbuild/` comes from the author's tp-fidb project and is published here under this repository's license.

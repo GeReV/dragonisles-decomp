@@ -12,10 +12,13 @@
 # (scripts/lib/tpbuild/), run against toolchain/ in this repo.
 #
 # Usage:
-#   scripts/pasbuild src/ISLE.PAS                 # -> build/ISLE/
+#   scripts/pasbuild src/ISLE.PAS --units build/obj  # -> build/ISLE/; build/obj has TIMER.OBJ, see below
 #   scripts/pasbuild src/harness/K_KBD.PAS          # harness: units come from src
 #   scripts/pasbuild --tp toolchain/tp60-1991 --out DIR X.PAS
 #   scripts/pasbuild --units DIR X.PAS                     # extra unit dirs (repeatable)
+#
+# A program that uses Sound (ISLE, K_ENG, K_MOU, K_SCR, K_SND, K_VGA) needs TIMER.OBJ first:
+#   scripts/asmbuild src/TIMER.ASM --out build/obj
 #
 # src is always a unit directory (a .PAS beside the program wins a name clash).
 # Output: NAME.EXE, NAME.MAP, TPC.LOG, TPC.CMD and SOURCES.csv (file, sha256, path of every
@@ -57,6 +60,10 @@ def main(argv):
         print(f"pasbuild: DOSBox-X not found: {dosrun.DEFAULT_DOSBOX}", file=sys.stderr)
         return 2
     out = args.out or REPO / "build" / args.src.stem.upper()
+    for d in args.units:
+        if not d.is_dir():
+            print(f"pasbuild: no such folder: {d}", file=sys.stderr)
+            return 2
     units = [REPO / "src"] + args.units
     (out / "SOURCES.csv").unlink(missing_ok=True)  # never leave a previous build's provenance
     try:

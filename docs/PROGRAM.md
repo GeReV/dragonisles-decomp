@@ -2,7 +2,7 @@
 
 An overview of `ISLE.EXE`, written from reading its source in `src/` and its data files. Routines are named as in the
 `{ FUNCTION: ISLE ssss:oooo name }` annotations and given with their address; inside a unit the Pascal identifier drops
-the prefix (`eng_StartUp` is `Engine.StartUp`). Map coordinates are pixels, a map cell is 16×16 of them, and hex
+the prefix (`eng_StartUp` is `Engine.StartUp`; only `snd_Init` and `snd_Close` are `InitSound` and `CloseSound`). Map coordinates are pixels, a map cell is 16×16 of them, and hex
 numbers end in `h`. Hebrew texts are stored in CP862 in visual (reversed) order; this document quotes the English ones.
 
 **Nothing here was confirmed by playing.** Where a statement is an argument over the code rather than something read

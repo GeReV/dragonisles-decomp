@@ -42,7 +42,7 @@ and 118–295 are the 178 images of one side: units, fountains (287–291) and t
 ## Colours of the two sides
 
 The file holds one set of side images. At the start the program copies it three times (`1000:c213`; table elements
-296–473 for side 1, 474–651, and 652–829, an untouched copy) and changes the pixels in memory:
+296–473 for side 1, 474–651, and 652–829, a copy that only `eng_ColourVariants` changes) and changes the pixels in memory:
 
 - `eng_ColourSide` (`1f50:28c9`) replaces the key colours 4Dh, 22h and 1Ch by the three shades of the owner's flag colour,
   from the table at `2690:014a` (3 bytes for each of the colours 0–4, and a sixth row of white, used at `1000:c231`).

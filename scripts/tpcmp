@@ -13,11 +13,11 @@
 #
 # Usage:
 #   scripts/tpcmp build/K_KBD/K_KBD.EXE --only KBD          # summary table, exit 0 = all equal
-#   scripts/tpcmp build/K_KBD/K_KBD.EXE --diff 1f8b:00aa     # side-by-side instruction diff
+#   scripts/tpcmp build/K_KBD/K_KBD.EXE --diff 24ad:00aa     # side-by-side instruction diff
 #   scripts/tpcmp build/ISLE/ISLE.EXE --gate               # + raw whole-file comparison
 #   scripts/tpcmp NEW.EXE --orig-exe OLD.EXE --orig-src DIR --src DIR   # rebuild vs rebuild (tests)
 #   scripts/tpcmp NEW.EXE --csv report.csv
-#   scripts/tpcmp build/RTLSET/RTLSET.EXE --no-routines --segment DOS --segment CRT --segment SYSTEM
+#   scripts/tpcmp build/RTL0/RTL0.EXE --no-routines --segment DOS --segment CRT --segment SYSTEM
 #
 # The rebuild's map is NEW.MAP beside the EXE unless --map is given. Annotations are read from
 # the --src dirs first, then src (first wins, as the copy pasbuild compiled), and every
@@ -74,7 +74,7 @@ def main(argv):
     ap.add_argument("--csv", type=Path, help="write the per-routine report here")
     ap.add_argument("--gate", action="store_true", help="also compare the two files raw")
     ap.add_argument("--module", choices=MODULES, default=None,
-                    help="which original: orig/<MODULE>.EXE, symbols/<MODULE>/, { FUNCTION: <MODULE> ... }; "
+                    help="which original: orig/released/<MODULE>.EXE, symbols/<MODULE>/, { FUNCTION: <MODULE> ... }; "
                          "default: ISLE")
     ap.add_argument("--orig", type=Path, help="default orig/released/ISLE.EXE")
     ap.add_argument("--funcs", type=Path, help="default symbols/<MODULE>/functions.csv")

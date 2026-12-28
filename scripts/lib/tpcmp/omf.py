@@ -3,8 +3,8 @@ and the offsets of its PUBLIC symbols in that segment.
 
 Why: TPC's /GD map lists no symbol of a {$L} module, so without this a build side cannot place the module's routines
 (calls into them stay unresolved, and the unit's last Pascal routine seems to run to the end of the segment).
-TPC links the module's code at the END of the unit's code segment, after the initialization stub (proved by
-src/harness/lprobe, docs/UNITS.md), so module offset 0 = segment length - code length.
+TPC links the module's code at the END of the unit's code segment, after the initialization stub,
+so module offset 0 = segment length - code length.
 
 Records used: LNAMES (96h), SEGDEF (98h), PUBDEF (90h). The code segment is the one whose class or name is CODE.
 """

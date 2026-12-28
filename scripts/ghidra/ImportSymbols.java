@@ -71,7 +71,7 @@ public class ImportSymbols extends GhidraScript {
         int created = 0, cut = 0;
         // Highest address first: a body found by flow stops at an existing function, so a routine that ends in a
         // call that never returns (entry ends calling Halt) cannot swallow the next segment's first routine
-        // (196c:0000) when the script runs before auto-analysis.
+        // (1c2a:0000) when the script runs before auto-analysis.
         List<Row> byAddrDesc = new ArrayList<>(functions);
         byAddrDesc.sort((a, b) -> b.addr().compareTo(a.addr()));
         Address above = null;  // the next listed entry above the current one (the list runs downwards)
@@ -82,7 +82,7 @@ public class ImportSymbols extends GhidraScript {
             Instruction straddle = getInstructionContaining(r.addr());
             if (f == null && straddle != null && !straddle.getMinAddress().equals(r.addr())) {
                 // Auto-analysis decoded this entry's first bytes misaligned, as the tail of a call that never returns
-                // (entry's call to Halt runs on through the padding byte 1000:96bf into 196c:0000). Clear from the
+                // (entry's call to Halt can run on through the padding after 1000:c290 into 1c2a:0000). Clear from the
                 // straddling instruction up to the next listed entry and decode again from the real entry.
                 MemoryBlock blk = currentProgram.getMemory().getBlock(r.addr());
                 Address end = next != null && blk.contains(next) ? next.previous() : blk.getEnd();

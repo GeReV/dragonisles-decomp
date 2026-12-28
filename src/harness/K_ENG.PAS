@@ -1,5 +1,6 @@
 program K_Eng;
 { Harness: unit Engine (1f50) with the units it uses. It takes the address of every routine, so that all are linked.
+  Build as K_SND.
   Check: scripts/tpcmp build/K_ENG/K_ENG.EXE --src src/harness --only ENGINE --segment ENGINE --allow-dropped
 
   Pad moves the variables of all units to their original addresses. Quit's only reference to a variable of System is

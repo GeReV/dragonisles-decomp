@@ -1,7 +1,7 @@
 #pragma description Dragon Isles (1993): MUSIC.MBK AdLib music
 #pragma endian little
 
-// Read by snd_LoadSong (22ef:09b1), played by snd_Player (22ef:079a) at 96 ticks a second. Format: docs/formats/MUSIC.md.
+// Read by snd_LoadSong (22ef:09b1), played by MusicTick (22ef:079a) at 96 ticks a second. Format: docs/formats/MUSIC.md.
 
 import std.mem;
 import std.sys;

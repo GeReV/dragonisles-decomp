@@ -121,4 +121,4 @@ Island island_6 @ 0x7883 [[comment("Dragon Island")]];
 Island island_7 @ 0x98DB [[comment("Palatin Island")]];
 Island island_8 @ 0xB713 [[comment("Ivory Island")]];
 Island island_9 @ 0xD9F1 [[comment("Isle of Wight")]];
-Island island_10 @ 0xFEB3 [[comment("the backdrop of 1000:bf3f")]];
+Island island_10 @ 0xFEB3 [[comment("the scene of the intro, 1000:be7d")]];

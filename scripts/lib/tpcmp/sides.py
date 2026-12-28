@@ -280,7 +280,7 @@ class CensusSide(_Base):
                 full = end
                 while end - o > 1 and end > self.seg_len(seg) - 15 and self.mz.image[b + end - 1] == 0:
                     end -= 1
-                # ...but never inside an instruction: `retf 0008` ends in a 00 byte (1c62:14d4)
+                # ...but never inside an instruction: `retf 0008` ends in a 00 byte
                 end = _insn_boundary(self.mz.image[b + o:b + full], o, end)
             self.routines[key] = Routine(key, name, seg, o, end)
         self._finish()
@@ -340,7 +340,7 @@ class CensusSide(_Base):
     def is_data_imm_weak(self, v):
         # an address taken some other way than `mov reg,imm; push ds` (the runtime's
         # `mov di,offset Input`); never learned from, only checked against a learned shift. The same slack below a
-        # label as is_data_imm: `add di,offset X-1` indexes a 1-based array (game_HintLines at 1000:6933)
+        # label as is_data_imm: `add di,offset X-1` indexes a 1-based array
         return v >= 0x100 and any(a - 0x10 <= v < b for a, b in self._labels)
 
     def ds_region(self, v):
@@ -352,9 +352,9 @@ class CensusSide(_Base):
         """Shift key of DGROUP address v: (owning unit, region). Each unit's typed constants and
         its variables are contiguous blocks, so all of one owner's objects move together; the
         owner comes from the label's prefix (segments.csv label_prefix; no prefix = MAIN). A
-        reference from RSC to System's Output therefore uses System's shift, not RSC's. A GLOBAL
+        reference from ENGINE to System's Output therefore uses System's shift, not ENGINE's. A GLOBAL
         annotation overrides the prefix: the object belongs to the unit whose source declares it
-        (hs_ScanToAscii is declared in KBD)."""
+        (Objects has no prefix, but ENGINE declares it)."""
         obj = self.ds_object(v)
         owner = "MAIN"
         if obj is not None and obj[0] in self.owner_of:

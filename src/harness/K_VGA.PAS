@@ -1,5 +1,6 @@
 program K_Vga;
 { Harness: unit Vga (1d56) with the units it uses. It takes the address of every routine, so that all are linked.
+  Build as K_SND.
   Check: scripts/tpcmp build/K_VGA/K_VGA.EXE --src src/harness --only VGA --segment VGA --allow-dropped
   Pad stands for the typed constants of the main program and Screens, which come before Vga's: it puts Vga's at their
   original addresses. DrawMap has displacements in video memory that look like addresses of these constants, so

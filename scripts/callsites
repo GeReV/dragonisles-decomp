@@ -6,7 +6,7 @@
 """callsites — show the instructions leading up to every call of a function in ISLE.EXE (argument pushes).
 
 Why it exists: every claim about what a caller passes needs "the N instructions before each call to X".
-scripts/rsc-dump uses it to check its list of resource blocks against the EXE. Pascal pushes arguments left to right, so the window from the previous call (or the function entry) up to the call
+Pascal pushes arguments left to right, so the window from the previous call (or the function entry) up to the call
 holds them in Pascal order.
 
 How: every function of the funcs CSV is disassembled with ndisasm from its entry to the next function's entry, or

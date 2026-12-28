@@ -102,7 +102,7 @@ def disasm(side, r, sync=()):
                 if not any(insn.imm_offset <= k < insn.imm_offset + 2 for k in rel_words):
                     # TP takes a DGROUP address as `mov reg,offset; push ds`: only that pattern is
                     # an address. A literal that merely equals a label's address (FillChar's
-                    # size 0053, StackCheck's frame size) is not (measured on 17b1, 2026-12-10).
+                    # size 0053, StackCheck's frame size) is not.
                     nxt = img[pos + len(raw)] if pos + len(raw) < b else None
                     if nxt == 0x0E:
                         # `mov reg,offset; push cs`: a string literal TP stores in the code segment
@@ -215,10 +215,10 @@ class Comparison:
         A unit's variables (and, separately, its typed constants) are laid out contiguously in
         declaration order, so in any build they sit at the original addresses plus one constant
         shift. A per-address rename would also accept a wrong variable (Table[2] for Table[1]):
-        measured on the fixtures, 2026-12-10. The shift is the most common difference over STRONG
+        measured on the fixtures. The shift is the most common difference over STRONG
         operands. It is *verified* only when >= 2 distinct original addresses support it: a shift
-        resting on one address validates its own reference (final review C1: `in Wrong` for
-        `in NoBufferSet` compared EQUAL). An unverified shift is still usable for one operand
+        resting on one address validates its own reference (`in Wrong` for
+        `in NotQueued` compared EQUAL). An unverified shift is still usable for one operand
         whose original object is a typed constant with identical bytes (see _ds_ok)."""
         seen = defaultdict(lambda: defaultdict(set))
         for ro, _rn, a, b in self.pairs:
@@ -265,7 +265,7 @@ class Comparison:
             return False
         for (kx, vx), (_ky, vy) in zip(x.values, y.values):
             if kx == "ds":
-                # Equal numbers agree. (Rejecting them under a non-zero shift, final review minor 6,
+                # Equal numbers agree. (Rejecting them under a non-zero shift
                 # broke data-in-code bytes that merely decode as memory operands: System 0214 and
                 # 10cd; a different object landing on the very same number is the rarer case.)
                 # Otherwise only an operand the ORIGINAL reads as a DGROUP address (strong or

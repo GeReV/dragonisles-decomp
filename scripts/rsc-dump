@@ -26,7 +26,7 @@ of the people.
 
 Usage:
   scripts/rsc-dump --check          check the files and the EXE; writes nothing
-  scripts/rsc-dump OUTDIR           the same checks, then write the dump (docs/rsc/ is ignored by git)
+  scripts/rsc-dump OUTDIR           the same checks, then write the dump (`make resources` uses build/resources)
 Options: --orig DIR (default orig/released), --repack DIR (default orig: SCORE.DAT and SLOT1-5.SAV exist only in the
   repack; a missing one is skipped with a message), --exe FILE (default ISLE.EXE in the --orig folder).
 Output: images.png, image2_start.png, image2_newgame.png, image2_title.png, image2_play.png, tiles.png, font.png,
@@ -717,7 +717,7 @@ def draw_map(exe: Exe, island: Island, tiles: list[Rows], table: list[Image]) ->
 # ---------------------------------------------------------------- the dump
 
 
-RACES = {1: 0, 2: 1, 3: 1, 4: 1, 5: 0, 6: 0, 7: 2, 8: 2, 9: 2, 10: 2}     # of the computer, 1000:01e1-0299; 10 keeps 9's
+RACES = {1: 0, 2: 1, 3: 1, 4: 1, 5: 0, 6: 0, 7: 2, 8: 2, 9: 2, 10: 1}     # of the computer, 1000:01e1-0299; 10: the intro, 1000:be7d
 PEOPLES = {1: 1, 2: 2, 3: 2, 4: 2, 5: 3, 6: 3, 7: 4, 8: 4, 9: 4, 10: 4}   # 1000:01e6-0293
 GROUPS = {("IMAGES.RSC", 0): ("images", 16), ("IMAGE2.RSC", 0): ("image2_start", 13)}
 GROUP_BY_SITE = {"1000:b861": "image2_newgame", "1000:bd04": "image2_title", "1000:bc0f": "image2_play"}
@@ -771,7 +771,7 @@ def dump(exe: Exe, data: Data, out: Path) -> None:
     kinds = {k: exe.string(DGROUP, 0x01C4 + 19 * k) for k in range(0x12, 0x2A)}
     island_rows, object_rows, side_rows = [], [], []
     for i, isl in enumerate(data.islands, 1):
-        table = side_images(exe, images, (0, PEOPLES[i]))
+        table = side_images(exe, images, (4, 3) if i == 10 else (0, PEOPLES[i]))    # 10 as in the intro
         write_png(out / "maps" / f"island{i:02d}.png", draw_map(exe, isl, tiles, table),
                   game_palette(exe, (0, RACES[i])), False)
         island_rows.append({"island": i, "name": exe.string(DGROUP, 0x0605 + 21 * i), "offset": f"0x{isl.offset:x}",

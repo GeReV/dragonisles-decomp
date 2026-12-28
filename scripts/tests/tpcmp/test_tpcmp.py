@@ -1,7 +1,6 @@
 """tpcmp tests: real TPC 6.0 builds of the fixtures under fixtures/{a,b,c,d}.
 
-Copied from superkof-decomp 970c124, without the tests of Super Kof's own game. The tests that use the KBD unit as
-their subject use this game's."""
+The tests that use the KBD and SOUND units as their subject edit copies of this game's."""
 import sys
 import os
 import re
@@ -79,7 +78,7 @@ def test_missing_code_allowed_is_listed(builds):
     assert "DROPPED" in out and "Orphan" in out, out
 
 
-# ---- final-review fixes (2026-12-10) -------------------------------------------------------
+# ---- what must be an error -------------------------------------------------------
 
 
 def _kbd_cmp(d, exe, *extra):
@@ -89,7 +88,7 @@ def _kbd_cmp(d, exe, *extra):
 
 
 def test_nothing_compared_is_an_error(builds):
-    """I1: zero routines and zero segments, or an --only naming no rebuild segment, is exit 3."""
+    """Zero routines and zero segments, or an --only naming no rebuild segment, is exit 3."""
     r = subprocess.run([str(TPCMP), str(builds["a"]), "--orig-exe", str(builds["a"]), "--orig-src",
                         str(FIX / "a"), "--src", str(FIX / "a"), "--only", "NOSUCH"],
                        capture_output=True, text=True, timeout=300)
@@ -110,10 +109,17 @@ def test_rtl_rawcheck(tmp_path):
     assert "CRT     reloc 3, var 73" in r.stdout and "SYSTEM  reloc 3, const 87, var 9" in r.stdout, r.stdout
     assert "shift const: +2a04 for original 2a08..2a46" in r.stdout, r.stdout
     assert "shift var: +cbaa for original cef2..d152" in r.stdout, r.stdout
-    crt = int(re.search(r"^\s*([0-9A-F]{5})H\s+[0-9A-F]{5}H\s+[0-9A-F]{5}H\s+CRT\s", (o / "RTL0.MAP").read_text(
-        encoding="latin-1"), re.M).group(1), 16)
-    exe = bytearray((o / "RTL0.EXE").read_bytes())
-    hdr = int.from_bytes(exe[8:10], "little") * 16
+    m = re.search(r"^\s*([0-9A-F]{5})H\s+([0-9A-F]{5})H\s+[0-9A-F]{5}H\s+CRT\s", (o / "RTL0.MAP").read_text(
+        encoding="latin-1"), re.M)
+    crt, stop = int(m.group(1), 16), int(m.group(2), 16)
+    clean = (o / "RTL0.EXE").read_bytes()
+    hdr = int.from_bytes(clean[8:10], "little") * 16
+    exe = bytearray(clean)
+    exe[hdr + stop] ^= 1                               # the last byte of CRT: the map's Stop is inclusive
+    (o / "RTL0.EXE").write_bytes(exe)
+    r = subprocess.run([str(check), str(o / "RTL0.EXE")], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 1 and "UNEXPLAINED CRT+" in r.stdout, r.stdout
+    exe = bytearray(clean)
     exe[hdr + crt + 0x100] ^= 1                        # a byte inside CRT
     (o / "RTL0.EXE").write_bytes(exe)
     r = subprocess.run([str(check), str(o / "RTL0.EXE")], capture_output=True, text=True, timeout=120)
@@ -122,7 +128,7 @@ def test_rtl_rawcheck(tmp_path):
 
 def test_rtl_rawcheck_lone_shift_is_unexplained(tmp_path):
     """A data address changed by one byte gives a shift no other word shares: a piece with one address is a
-    difference, not a new unit block (rtl-rawcheck's piecewise shifts, 2026-12-18)."""
+    difference, not a new unit block."""
     o = tmp_path / "RTL0"
     r = subprocess.run([str(PASBUILD), str(REPO / "src/harness/RTL0.PAS"), "--out", str(o)],
                        capture_output=True, text=True, timeout=300)
@@ -140,7 +146,7 @@ def test_rtl_rawcheck_lone_shift_is_unexplained(tmp_path):
 
 def test_rtl_rawcheck_short_segment(tmp_path):
     """A build segment shorter than the original's is a length difference, not a pass on its first bytes: the
-    original's length is the distance to its next segment, less under 16 bytes of padding (final review, 2026-12-18)."""
+    original's length is the distance to its next segment, less under 16 bytes of padding."""
     o = tmp_path / "RTL0"
     r = subprocess.run([str(PASBUILD), str(REPO / "src/harness/RTL0.PAS"), "--out", str(o)],
                        capture_output=True, text=True, timeout=300)
@@ -175,35 +181,39 @@ def test_rtl0_runtime_segments_equal(tmp_path):
     assert "dgroup CRT/var: shift 0xcbaa" in r.stdout and "dgroup SYSTEM/var: shift 0xcbaa" in r.stdout, r.stdout
 
 
-# ---- the game's own units (from Super Kof's KBD-based tests) ------------------------------------
+# ---- the game's own units ------------------------------------
 
 
-def test_milestones_regression(tmp_path):
+DROPPED = "--allow-dropped"   # for a harness that reaches one unit: the units it uses are only partly linked
+
+
+@pytest.mark.parametrize("prog, extra", [
+    ("RTL0", ["--no-routines", "--segment", "DOS", "--segment", "CRT", "--segment", "SYSTEM"]),
+    ("K_KBD", ["--only", "KBD", "--segment", "KBD"]),
+    ("K_LNG", ["--only", "LANG", "--segment", "LANG"]),
+    ("K_MOU", ["--only", "MOUSE", "--segment", "MOUSE", DROPPED]),
+    ("K_SND", ["--only", "SOUND", "--segment", "SOUND", DROPPED]),
+    ("K_VGA", ["--only", "VGA", "--segment", "VGA", DROPPED]),
+    ("K_ENG", ["--only", "ENGINE", "--segment", "ENGINE", DROPPED]),
+    ("K_SCR", ["--only", "SCREENS", "--segment", "SCREENS", DROPPED]),
+])
+def test_milestones_regression(tmp_path, prog, extra):
     """Step 0 and every finished game unit stay at 100%: guards every normaliser change against the real game."""
     objs = tmp_path / "obj"
     r = subprocess.run([str(REPO / "scripts/asmbuild"), str(REPO / "src/TIMER.ASM"), "--out", str(objs)],
                        capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr
-    dropped = "--allow-dropped"   # these harnesses reach one unit; the units it uses are only partly linked
-    for prog, extra in (("RTL0", ["--no-routines", "--segment", "DOS", "--segment", "CRT", "--segment", "SYSTEM"]),
-                        ("K_KBD", ["--only", "KBD", "--segment", "KBD"]),
-                        ("K_LNG", ["--only", "LANG", "--segment", "LANG"]),
-                        ("K_MOU", ["--only", "MOUSE", "--segment", "MOUSE", dropped]),
-                        ("K_SND", ["--only", "SOUND", "--segment", "SOUND", dropped]),
-                        ("K_VGA", ["--only", "VGA", "--segment", "VGA", dropped]),
-                        ("K_ENG", ["--only", "ENGINE", "--segment", "ENGINE", dropped]),
-                        ("K_SCR", ["--only", "SCREENS", "--segment", "SCREENS", dropped])):
-        o, h = tmp_path / prog, REPO / "src/harness"
-        r = subprocess.run([str(PASBUILD), str(h / f"{prog}.PAS"), "--units", str(h), "--units", str(objs), "--out", str(o)],
-                           capture_output=True, text=True, timeout=300)
-        assert r.returncode == 0, r.stderr
-        r = subprocess.run([str(TPCMP), str(o / f"{prog}.EXE"), "--src", str(h), *extra],
-                           capture_output=True, text=True, timeout=300)
-        m = re.search(r"^-- (\d+)/(\d+) equal", r.stdout, re.M)
-        assert m and m.group(1) == m.group(2) != "0", r.stdout + r.stderr
-        # Lang's two pointer tables hold segment addresses, which only the whole program can reproduce
-        bad = set(re.findall(r"^DATA MISMATCH: (\S+)", r.stdout, re.M))
-        assert bad <= {"lng_Messages", "lng_Stories"}, r.stdout
+    o, h = tmp_path / prog, REPO / "src/harness"
+    r = subprocess.run([str(PASBUILD), str(h / f"{prog}.PAS"), "--units", str(h), "--units", str(objs), "--out", str(o)],
+                       capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr
+    r = subprocess.run([str(TPCMP), str(o / f"{prog}.EXE"), "--src", str(h), *extra],
+                       capture_output=True, text=True, timeout=300)
+    m = re.search(r"^-- (\d+)/(\d+) equal", r.stdout, re.M)
+    assert m and m.group(1) == m.group(2) != "0", r.stdout + r.stderr
+    # Lang's two pointer tables hold segment addresses, which only the whole program can reproduce
+    bad = set(re.findall(r"^DATA MISMATCH: (\S+)", r.stdout, re.M))
+    assert bad <= {"lng_Messages", "lng_Stories"}, r.stdout
 
 
 def _edited(path, edit):
@@ -231,14 +241,8 @@ def _kbd_variant(tmp_path, edit):
     return d, o / "K_KBD.EXE"
 
 
-def _kbd_cmp(d, exe, *extra):
-    r = subprocess.run([str(TPCMP), str(exe), "--src", str(d), "--only", "KBD", *extra],
-                       capture_output=True, text=True, timeout=300)
-    return r.returncode, r.stdout + r.stderr
-
-
 def test_wrong_typed_constant_object(tmp_path):
-    """C1: a reference to a different typed constant must not be EQUAL via a self-validating shift."""
+    """A reference to a different typed constant must not be EQUAL via a self-validating shift."""
     d, exe = _kbd_variant(tmp_path, lambda t: t.replace(
         "SC_NUM, SC_SCROLL];", "SC_NUM, SC_SCROLL];\n  Wrong: set of Byte = [1];").replace(
         "in NotQueued)", "in Wrong)"))
@@ -248,7 +252,7 @@ def test_wrong_typed_constant_object(tmp_path):
 
 
 def test_typed_constant_bytes(tmp_path):
-    """C1b: a typed constant's initial bytes are compared (spec 5.3 Data)."""
+    """A typed constant's initial bytes are compared."""
     d, exe = _kbd_variant(tmp_path, lambda t: t.replace(
         "[SC_CTRL, SC_LSHIFT, SC_RSHIFT, SC_ALT, SC_CAPS, SC_NUM, SC_SCROLL]", "[1, 2, 3]"))
     rc, out = _kbd_cmp(d, exe)
@@ -272,7 +276,7 @@ def test_unlinked_section_not_compared(tmp_path):
 
 
 def test_source_changed_after_build(tmp_path):
-    """I2: annotations read from a source other than the one compiled -> exit 3, never a mispairing."""
+    """Annotations read from a source other than the one compiled -> exit 3, never a mispairing."""
     d, exe = _kbd_variant(tmp_path, None)
     (d / "KBD.PAS").write_text("\n" * 25 + (d / "KBD.PAS").read_text())
     rc, out = _kbd_cmp(d, exe)
@@ -281,7 +285,7 @@ def test_source_changed_after_build(tmp_path):
 
 
 def test_src_dir_wins_over_repo(tmp_path):
-    """I2: a --src copy of a unit is the one annotations are read from (as pasbuild compiles it)."""
+    """A --src copy of a unit is the one annotations are read from (as pasbuild compiles it)."""
     d, exe = _kbd_variant(tmp_path, lambda t: "{ shifted }\n" * 25 + t)
     rc, out = _kbd_cmp(d, exe)
     assert rc == 0, out
@@ -335,7 +339,7 @@ def test_add_offset_to_another_object_fails(tmp_path):
 
 
 def test_last_routine_trim_stops_at_instruction_boundary():
-    """Dropping a segment's trailing 00 padding must not cut `retf 0008` (CA 08 00) to `CA 08` (1c62:14d4)."""
+    """Dropping a segment's trailing 00 padding must not cut `retf 0008` (CA 08 00) to `CA 08`."""
     sys.path.insert(0, str(REPO / "scripts/lib"))
     from tpcmp.sides import _insn_boundary
 

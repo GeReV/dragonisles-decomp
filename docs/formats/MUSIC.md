@@ -15,7 +15,7 @@ Track:
 | 0 | 2 | length of the events in bytes, a multiple of 5 | `0b5e` |
 | 2 | length | events of 5 bytes | `0b9f` |
 
-Event, as the player `snd_Player` (`22ef:079a`) uses it:
+Event, as the player `MusicTick` (`22ef:079a`) uses it:
 
 | off | size | field | used at |
 |---|---|---|---|
@@ -35,8 +35,8 @@ Each track has one end event, its last.
 
 | track | offset | bytes with the length | events | length | played at |
 |---|---|---|---|---|---|
-| 0 | 0001h | 12,032 | 2,406 | 121.3 s | menu `1000:bcf4`, intro `1000:bebc`; islands 7–9 |
-| 1 | 2F01h | 3,662 | 732 | 74.2 s | while the computer attacks, by the settings (`1000:a2cf`) |
+| 0 | 0001h | 12,032 | 2,406 | 121.3 s | menu `1000:bcf4`, intro `1000:bebc`; islands 7–9; attacks on islands 2–4 |
+| 1 | 2F01h | 3,662 | 732 | 74.2 s | attacks on islands 1 and 5–9 (`1000:a2cf`) |
 | 2 | 3D4Fh | 82 | 16 | 13.5 s | new game `1000:b847` |
 | 3 | 3DA1h | 617 | 123 | 10.0 s | `1c2a:0522`, `1c2a:1014` |
 | 4 | 400Ah | 1,047 | 209 | 14.0 s | `1000:a8f9`, `1c2a:0c13`, ending `1c2a:1003` |

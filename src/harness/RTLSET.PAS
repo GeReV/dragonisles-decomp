@@ -42,7 +42,7 @@ begin
   X := Y;                           { System.BlockMove     1000:102b }
   L := L * M;                       { System.LongMul       1000:194f }
   L := L div M;                     { System.LongDiv       1000:25bd }
-  S := S + T;                       { System.SLoad, SConcat, SStore  1000:13a6 }
+  S := S + T;                       { System.SLoad, SConcat, SStore  1000:4421 }
   S := Copy(T, 1, 5);               { System.SCopy         1c2a:0000 }
   S := S + C;                       { System.SChar         1f50:3382 }
   if S = T then B := 1;             { System.SCompare      1000:5140 }

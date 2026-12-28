@@ -25,7 +25,6 @@ import re
 import shutil
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -73,17 +72,16 @@ def main(argv):
     try:
         shutil.copyfile(args.tasm / "TASM.EXE", work / "TASM.EXE")
         shutil.copyfile(args.src, work / name)
-        start = time.time()
         r = dosrun.run_dos(work, [f"TASM {name} > TASM.LOG"], timeout_s=args.timeout)
         log_p = work / "TASM.LOG"
         log = log_p.read_bytes().decode("cp437", "replace") if log_p.exists() else ""
         obj = work / f"{stem}.OBJ"
         errors = re.search(r"Error messages:\s+(None|\d+)", log)
         n_err = None if not errors else 0 if errors.group(1) == "None" else int(errors.group(1))
-        fresh = obj.exists() and obj.stat().st_mtime >= start - 2
-        if r.returncode != 0 or not fresh or n_err != 0:
+        made = obj.exists() and obj.stat().st_size > 0   # the work folder is new, so it is this run's
+        if r.returncode != 0 or not made or n_err != 0:
             why = (f"DOSBox-X rc {r.returncode}" if r.returncode else
-                   "no fresh OBJ" if not fresh else f"{n_err} error(s)" if n_err else "no TASM summary")
+                   "no OBJ" if not made else f"{n_err} error(s)" if n_err else "no TASM summary")
             print(f"asmbuild: {name} failed ({why}):\n{log}", file=sys.stderr)
             return 1
         shutil.copyfile(obj, out / f"{stem}.OBJ")

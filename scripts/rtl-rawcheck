@@ -13,8 +13,8 @@ be one of two kinds:
   - shift    a data-segment offset that differs by a constant that is piecewise constant over the original's
              addresses, per region of its data segment: 'const' (typed constants, below --const-end) and 'var'
              (variables, from --const-end up). Each unit lays out its constants and its variables in one block, so
-             a piece is one unit's block: in ISLE.EXE the game's units sit between Crt's and System's variables,
-             so CRT's own variables and System's take two shifts (2026-12-18; Super Kof needed one per region).
+             a piece is one unit's block, or several that are adjacent in both files: in ISLE.EXE the variables of Crt
+             and System are, so they take one shift.
              The shifts are learned, not given. Pieces of one region must not interleave, and a piece needs at
              least 2 distinct original addresses: a lone shift is a difference, reported UNEXPLAINED.
 Anything else is printed as UNEXPLAINED. See docs/RUNTIME.md for the result on RTL0.
@@ -25,7 +25,8 @@ Usage:
   scripts/rtl-rawcheck NEW.EXE [--module ISLE] [--map NEW.MAP] [--orig orig/released/ISLE.EXE]
                        [--segment NAME]... [--const-end HEX]
 The build's segment positions and lengths come from its TPC map (NEW.MAP beside NEW.EXE by default); the original's
-from symbols/<MODULE>/segments.csv, which also gives the default --const-end (the DATA row's init_end). A segment's length is the map's Stop - Start, as tpcmp counts it.
+from symbols/<MODULE>/segments.csv, which also gives the default --const-end (the DATA row's init_end). A segment's
+length is the map's Length.
 
 Exit: 0 every difference explained; 1 a difference unexplained, interleaving shift pieces, or a
 segment length that differs; 2 usage or unreadable input.
@@ -73,7 +74,7 @@ def map_segments(path):
         die(f'{path}: {e.strerror}')
     for m in re.finditer(r'^\s*([0-9A-F]{5})H\s+([0-9A-F]{5})H\s+[0-9A-F]{5}H\s+(\S+)\s+CODE', text, re.M):
         start, stop = int(m.group(1), 16), int(m.group(2), 16)
-        segs[m.group(3).upper()] = (start, stop - start)
+        segs[m.group(3).upper()] = (start, stop - start + 1)    # Stop is inclusive
     return segs
 
 
@@ -124,11 +125,11 @@ def main():
         later = [v for v in osegs.values() if v > ob]
         if not later:
             die(f'segment {name} has no following segment in symbols/{a.module}/segments.csv to bound its length')
-        # The map's Stop is inclusive (Length = Stop - Start + 1, n = Length - 1). The original segment runs to the
-        # next one less its padding to a paragraph, so its length is in (span - 16, span].
+        # The original segment runs to the next one less its padding to a paragraph, so its length is in
+        # (span - 16, span].
         span = min(later) - ob
-        if not span - 16 < n + 1 <= span:
-            print(f'{name}: length {n + 1} differs from the original\'s ({span - 15}..{span} with padding)')
+        if not span - 16 < n <= span:
+            print(f'{name}: length {n} differs from the original\'s ({span - 15}..{span} with padding)')
             bad = True
             continue
 

@@ -104,8 +104,8 @@ struct Plan {
     s16 spare_1 [[comment("never read")]];
     s16 spare_2 [[comment("never read")]];
     bool builder_out;
-    Kind want_building;
-    Kind want_unit;
+    Kind want_building [[comment("0 = none")]];
+    Kind want_unit [[comment("0 = none")]];
     Kind favourites[4];
 };
 
