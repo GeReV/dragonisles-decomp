@@ -4,7 +4,7 @@ orig_seg,name,label_prefix,init_end,note
 1d56,VGA,vga_,,"CODE_2: Mode X graphics; 8 routines have the shape of Skate's VGA unit"
 1f50,ENGINE,eng_,,"CODE_3: files, sprites, text drawing, start-up and error exit; provisional name. Initialization at 38b8"
 22de,UNIT4,,,"CODE_4: a unit with no code but its empty initialization (22de:0000). Ghidra shows that routine as 1f50:38e0, the same linear address"
-22df,LANG,lng_,,"CODE_5: the language and text unit; provisional name. Its procedure stores the language (0 English, 1 Hebrew) in 09d6 and fills four String[16] names. The text tables in DGROUP belong to it: 1034-11f3 (2 x 56 pointers), 1d4c-1dbb (2 x 14 pointers), strings from 09d8 to about 2000 (the DGROUP relocations stand between those of 22df and 22ef)"
+22df,LANG,lng_,,"CODE_5: the language and text unit; provisional name. Its procedure stores the language (0 English, 1 Hebrew) in 09d6 and fills String[16] names 1-4 (the enemy peoples; 0 is the player). The text tables in DGROUP belong to it: 1034-11f3 (2 x 56 pointers), 1d4c-1dbb (2 x 14 pointers), strings from 09d8 to about 2000 (the DGROUP relocations stand between those of 22df and 22ef)"
 22ef,SOUND,snd_,,"CODE_6: AdLib and PC-speaker sound, compiled {$S-}; the timer object (Skate's TIMER.ASM) linked at 0e70-13a6"
 242a,MOUSE,mou_,,"CODE_7: the mouse, INT 33h through Dos.Intr. Initialization at 0822"
 24ad,KBD,kbd_,,"CODE_8: the keyboard (INT 9) handler; compiled {$S+}, as Super Kof's"

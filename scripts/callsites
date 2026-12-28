@@ -1,0 +1,205 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""callsites — show the instructions leading up to every call of a function in ISLE.EXE (argument pushes).
+
+Why it exists: every claim about what a caller passes needs "the N instructions before each call to X".
+scripts/rsc-dump uses it to check its list of resource blocks against the EXE. Pascal pushes arguments left to right, so the window from the previous call (or the function entry) up to the call
+holds them in Pascal order.
+
+How: every function of the funcs CSV is disassembled with ndisasm from its entry to the next function's entry, or
+for body_bytes bytes if the CSV has that column (a census of the Ghidra project does). A body is assumed to be
+contiguous, which is true for Turbo Pascal; a decode that does not end exactly at entry+body_bytes is reported as a
+warning. Near `call 0xOFF` targets the caller's segment; far `call 0xSEG:0xOFF`
+in the file is relocated by the load segment (+0x1000), as the MZ loader does for this image. Indirect calls are
+not followed. Direct `jmp` to the target (a tail call, common in the runtime) counts as a site and is
+labelled "tail jump"; Ghidra's call graph counts those as callers too. A body whose span runs past the next
+function entry in its segment is decoded only up to that entry (warning), so calls are never attributed to
+the wrong function.
+
+Usage:
+  scripts/callsites 1c62:0a49                      by address
+  scripts/callsites eng_LoadSprite snd_PlaySong    by name (from the funcs CSV)
+  scripts/callsites --window 8 1c62:0a49           at most 8 instructions before each call (default 24)
+  scripts/callsites --csv 1ded:0c48 > sites.csv    one row per call: target,caller_entry,caller,call_addr,window
+  scripts/callsites --verify 1c62:0a49             also fail unless the set of calling functions equals
+                                                   the CSV's `callers` column (Ghidra's call graph)
+Options: --exe FILE (default orig/released/ISLE.EXE), --funcs CSV (default docs/census/ISLE.census3-funcs.csv),
+  --header-bytes N (default 0x1820: e_cparhdr*16 of ISLE.EXE).
+Window: walks back from the call to the previous CALL, RET/RETF/IRET, unconditional JMP, or the function entry,
+capped at --window instructions. A jump INTO the window from elsewhere is not detected; read the asm for
+branchy callers.
+--verify outcomes: OK (same set), EXPLAINED (differs only in callers warned about as non-contiguous), FAILED.
+Exit: 0 printed (and --verify agreed or explained); 1 --verify disagreed, a target has no calls, or a target is unknown;
+      2 usage.
+"""
+import argparse
+import csv
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LOAD = 0x1000
+INS = re.compile(r"^([0-9A-F]{8})\s+([0-9A-F]+)\s+(.*)$")
+CONT = re.compile(r"^\s+-([0-9A-F]+)\s*$")
+NEAR = re.compile(r"^(call|jmp)(?: short| near)? 0x([0-9a-f]+)$")
+FAR = re.compile(r"^(call|jmp) 0x([0-9a-f]+):0x([0-9a-f]+)$")
+STOP = re.compile(r"^(call|ret|retf|iret|jmp)\b")
+
+
+def addr(s: str) -> tuple[int, int]:
+    seg, off = s.split(":")
+    return int(seg, 16), int(off, 16)
+
+
+def fmt(seg: int, off: int) -> str:
+    return f"{seg:04x}:{off:04x}"
+
+
+def disasm(exe: Path, hdr: int, seg: int, off: int, n: int) -> tuple[list[tuple[int, str]], int]:
+    """Instructions starting in [off, off+n) and the offset where the last one ends."""
+    start = hdr + (seg - LOAD) * 16 + off
+    data = exe.read_bytes()[start:start + n + 16]
+    out = subprocess.run(["ndisasm", "-b16", "-o", str(off), "-"], input=data,
+                         capture_output=True, check=True).stdout.decode("latin-1")
+    res: list[tuple[int, str]] = []
+    end = off
+    for line in out.splitlines():
+        m = INS.match(line)
+        if m:
+            o = int(m.group(1), 16)
+            if o >= off + n:
+                break
+            res.append((o, m.group(3).strip()))
+            end = o + len(m.group(2)) // 2
+        elif res and CONT.match(line):
+            end += len(CONT.match(line).group(1)) // 2  # continuation line of a long instruction
+    return res, end
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("targets", nargs="+", metavar="TARGET", help="SEG:OFF or a function name from the funcs CSV")
+    ap.add_argument("--exe", default=str(ROOT / "orig/released/ISLE.EXE"))
+    ap.add_argument("--funcs", default=str(ROOT / "docs/census/ISLE.census3-funcs.csv"))
+    ap.add_argument("--header-bytes", type=lambda x: int(x, 0), default=0x1820)
+    ap.add_argument("--window", type=int, default=24)
+    ap.add_argument("--csv", action="store_true")
+    ap.add_argument("--verify", action="store_true")
+    a = ap.parse_args()
+    if a.window < 1:
+        ap.error("--window must be >= 1")
+    funcs_path = Path(a.funcs)
+    with funcs_path.open(newline="") as f:
+        funcs = list(csv.DictReader(f))
+    if a.verify and "callers" not in funcs[0]:
+        ap.error(f"--verify needs a CSV with a callers column; {funcs_path.name} has none")
+    by_name = {r["name"]: r for r in funcs}
+    by_entry = {r["entry"]: r for r in funcs}
+
+    targets: list[str] = []
+    rc = 0
+    for t in a.targets:
+        if re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{4}", t):
+            t = t.lower()
+            if t not in by_entry:
+                print(f"callsites: {t} is not a function entry in {funcs_path.name}", file=sys.stderr)
+                rc = 1
+                continue
+            targets.append(t)
+        elif t in by_name:
+            targets.append(by_name[t]["entry"])
+        else:
+            print(f"callsites: unknown function {t!r}", file=sys.stderr)
+            rc = 1
+    if not targets:
+        return 1
+
+    want = set(targets)
+    sites: dict[str, list[tuple[dict, int, int, list[tuple[int, str]]]]] = {t: [] for t in targets}
+    exe = Path(a.exe)
+    warn = 0
+    noncontig: set[str] = set()
+    entries_in: dict[int, list[int]] = {}
+    for r in funcs:
+        sg, of = addr(r["entry"])
+        entries_in.setdefault(sg, []).append(of)
+    for r in funcs:
+        seg, off = addr(r["entry"])
+        nxt = min((o for o in entries_in.get(seg, []) if o > off), default=None)
+        sized = "body_bytes" in r
+        if sized:
+            n = int(r["body_bytes"])
+        elif nxt is not None:
+            n = nxt - off
+        else:  # the segment's last function: up to the next segment
+            later = [s for s in entries_in if s > seg]
+            n = ((min(later) - seg) * 16 if later else 0x10000) - off
+        if nxt is not None and off + n > nxt:
+            warn += 1
+            noncontig.add(r["entry"])
+            print(f"callsites: warning: {r['entry']} {r['name']}: body span runs past the next entry "
+                  f"{fmt(seg, nxt)}; decoded only up to it (non-contiguous body)", file=sys.stderr)
+            n = nxt - off
+        ins, end = disasm(exe, a.header_bytes, seg, off, n)
+        if sized and end != off + n:
+            warn += 1
+            noncontig.add(r["entry"])
+            print(f"callsites: warning: {r['entry']} {r['name']}: decode ends at {end:04x}, body ends at "
+                  f"{off + n:04x} (non-contiguous body or data inside it)", file=sys.stderr)
+        for i, (o, text) in enumerate(ins):
+            tgt = None
+            m = NEAR.match(text)
+            if m:
+                tgt = fmt(seg, int(m.group(2), 16))
+            else:
+                m = FAR.match(text)
+                if m:
+                    tgt = fmt(int(m.group(2), 16) + LOAD, int(m.group(3), 16))
+            if tgt == r["entry"] and text.startswith("j"):
+                continue  # a jump back to the function's own entry is a loop, not a caller
+            if tgt in want:
+                j = i
+                while j > 0 and i - j < a.window and not STOP.match(ins[j - 1][1]):
+                    j -= 1
+                sites[tgt].append((r, seg, o, ins[j:i + 1]))
+
+    w = csv.writer(sys.stdout) if a.csv else None
+    if w:
+        w.writerow(["target", "caller_entry", "caller", "call_addr", "window"])
+    for t in targets:
+        tname = by_entry[t]["name"]
+        lst = sites[t]
+        if not lst:
+            print(f"callsites: no direct calls to {t} {tname}", file=sys.stderr)
+            rc = 1
+        for r, seg, o, win in lst:
+            if w:
+                w.writerow([t, r["entry"], r["name"], fmt(seg, o), " | ".join(f"{x:04x} {s}" for x, s in win)])
+            else:
+                kind = "tail jump" if win[-1][1].startswith("jmp") else "call"
+                print(f"== {t} {tname}  <-  {r['entry']} {r['name']}  {kind} at {fmt(seg, o)}")
+                for x, s in win:
+                    print(f"   {x:04x}  {s}")
+        if a.verify:
+            found = {r["entry"] for r, *_ in lst}
+            census = {c.split("=")[0] for c in by_entry[t]["callers"].split(";") if c}
+            if found != census and not (found ^ census) - noncontig:
+                print(f"callsites: verify EXPLAINED {t} {tname}: differs only in non-contiguous caller(s) "
+                      f"{sorted(found ^ census)} (their decode stops at the next entry)", file=sys.stderr)
+            elif found != census:
+                print(f"callsites: VERIFY FAILED {t} {tname}: ndisasm callers {sorted(found)} vs census "
+                      f"{sorted(census)}", file=sys.stderr)
+                rc = 1
+            else:
+                print(f"callsites: verify OK {t} {tname}: {len(lst)} call(s) from {len(found)} function(s) "
+                      f"= census callers", file=sys.stderr)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
