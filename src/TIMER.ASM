@@ -27,11 +27,11 @@ SavedSP         DW      0               ; 0e80
 PrivStack       DB      1024 DUP ('S')  ; 0e82
 StackTop        DW      0               ; 1282
 
-; 129c: unreached in the original.
+; 1284: unreached in the original.
         mov     ax,OFFSET TickEnabled
         mov     dx,OFFSET TickCount
 
-; 12a2: AX = PIT channel 0 divisor.
+; 128a: AX = PIT channel 0 divisor.
 SetPit  PROC    NEAR
         push    ax
         mov     al,36h
@@ -44,7 +44,7 @@ SetPit  PROC    NEAR
         ret
 SetPit  ENDP
 
-; 12b1: procedure TimerSetRate(Divisor: Word); near; external;
+; 1299: procedure TimerSetRate(Divisor: Word); near; external;
 TimerSetRate PROC NEAR
         push    bp
         mov     bp,sp
@@ -62,7 +62,7 @@ TimerSetRate PROC NEAR
         ret     2
 TimerSetRate ENDP
 
-; 12d6: procedure TimerInstall; near; external;
+; 12be: procedure TimerInstall; near; external;
 TimerInstall PROC NEAR
         push    ax
         push    dx
@@ -94,7 +94,7 @@ TimerInstall PROC NEAR
         ret
 TimerInstall ENDP
 
-; 131a: procedure TimerRemove; near; external;
+; 1302: procedure TimerRemove; near; external;
 TimerRemove PROC NEAR
         xor     ax,ax
         call    SetPit
@@ -107,7 +107,7 @@ TimerRemove PROC NEAR
         ret
 TimerRemove ENDP
 
-; 132d: the INT 8 handler.
+; 1315: the INT 8 handler.
 Int8Handler PROC FAR
         push    ax
         mov     ax,Divisor
