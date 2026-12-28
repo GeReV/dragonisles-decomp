@@ -1,0 +1,98 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# asmbuild — assemble one .ASM of the rebuild with the vendored Turbo Assembler 2.0, headless.
+#
+# Why it exists: the game links one assembler module ({$L TIMER.OBJ} in the sound unit), and the
+# rebuild must assemble it the same way every time: TASM 2.0 (its output matches the original's bytes),
+# no switches, under DOSBox-X, which loses TASM's errorlevel. A stale TIMER.OBJ beside a changed
+# TIMER.ASM must never pass for this run's output, so the freshness check is mandatory.
+#
+# Usage:
+#   scripts/asmbuild src/TIMER.ASM                 # -> build/obj/TIMER.OBJ (+ TASM.LOG)
+#   scripts/asmbuild --out DIR src/TIMER.ASM
+#   scripts/asmbuild --tasm toolchain/tasm201 src/TIMER.ASM
+#
+# Then: scripts/pasbuild --units build/obj PROGRAM.PAS  (pasbuild copies *.OBJ from unit dirs).
+#
+# Exit codes: 0 assembled (prints ASSEMBLED <obj>); 1 TASM reported errors or wrote no fresh OBJ
+# (its log on stderr); 2 usage error (bad path, not 8.3, no DOSBox-X / TASM).
+
+import argparse
+import re
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+sys.path.insert(0, str(HERE / "lib"))
+
+from tpbuild import dosrun  # noqa: E402
+
+NAME_83 = re.compile(r"^[A-Z0-9_]{1,8}\.ASM$")
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"asmbuild: {message}", file=sys.stderr)
+        sys.exit(2)
+
+
+def main(argv):
+    ap = _Parser(prog="asmbuild", description="Assemble an .ASM with the vendored TASM 2.0.")
+    ap.add_argument("src", type=Path, help="source NAME.ASM (8.3)")
+    ap.add_argument("--tasm", type=Path, default=REPO / "toolchain/tasm20",
+                    help="flat TASM install (default toolchain/tasm20)")
+    ap.add_argument("--out", type=Path, default=REPO / "build/obj", help="output dir (default build/obj)")
+    ap.add_argument("--timeout", type=int, default=150, help="seconds before kill (default 150)")
+    args = ap.parse_args(argv)
+    if not dosrun.DEFAULT_DOSBOX.exists():
+        print(f"asmbuild: DOSBox-X not found: {dosrun.DEFAULT_DOSBOX}", file=sys.stderr)
+        return 2
+    if not (args.tasm / "TASM.EXE").is_file():
+        print(f"asmbuild: no TASM.EXE in {args.tasm}", file=sys.stderr)
+        return 2
+    if not args.src.is_file():
+        print(f"asmbuild: no such file: {args.src}", file=sys.stderr)
+        return 2
+    name = args.src.name.upper()
+    if not NAME_83.match(name):
+        print(f"asmbuild: not an 8.3 .ASM name: {args.src.name}", file=sys.stderr)
+        return 2
+    stem = name[:-4]
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{stem}.OBJ").unlink(missing_ok=True)  # never leave a previous run's OBJ
+    work = Path(tempfile.mkdtemp(prefix="asmbuild."))
+    try:
+        shutil.copyfile(args.tasm / "TASM.EXE", work / "TASM.EXE")
+        shutil.copyfile(args.src, work / name)
+        start = time.time()
+        r = dosrun.run_dos(work, [f"TASM {name} > TASM.LOG"], timeout_s=args.timeout)
+        log_p = work / "TASM.LOG"
+        log = log_p.read_bytes().decode("cp437", "replace") if log_p.exists() else ""
+        obj = work / f"{stem}.OBJ"
+        errors = re.search(r"Error messages:\s+(None|\d+)", log)
+        n_err = None if not errors else 0 if errors.group(1) == "None" else int(errors.group(1))
+        fresh = obj.exists() and obj.stat().st_mtime >= start - 2
+        if r.returncode != 0 or not fresh or n_err != 0:
+            why = (f"DOSBox-X rc {r.returncode}" if r.returncode else
+                   "no fresh OBJ" if not fresh else f"{n_err} error(s)" if n_err else "no TASM summary")
+            print(f"asmbuild: {name} failed ({why}):\n{log}", file=sys.stderr)
+            return 1
+        shutil.copyfile(obj, out / f"{stem}.OBJ")
+        (out / "TASM.LOG").write_text(log)
+        print(f"ASSEMBLED {out / f'{stem}.OBJ'}")
+        return 0
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
