@@ -287,11 +287,24 @@ def placements(name: str) -> dict[str, tuple[int, int]]:
 
 
 def test_imhex_images_match_the_tool() -> None:
-    got = placements("images_rsc.hexpat")
+    """The pattern has the groups one after another, so walking the file gives each group's position."""
+    text = (IMHEX / "images_rsc.hexpat").read_text()
+    branches = re.search(r"size\(\) == 85808\) \{(.*?)\} else \{(.*?)\n    \}", text, re.S)
+    assert branches
+    got = []
+    for name, branch in zip(("IMAGES.RSC", "IMAGE2.RSC"), branches.groups()):
+        data = (RELEASED / name).read_bytes()
+        pos = 0
+        for count in map(int, re.findall(r"^\s*Image \w+\[(\d+)\]", branch, re.M)):
+            got.append((name, pos, count))
+            for _ in range(count):
+                width, height = struct.unpack_from("<HH", data, pos + 2)
+                pos += 6 + width * height
+        assert pos == len(data)
     r = run("--check")
     loads = re.findall(r"^LOAD (\S+) pos=0x([0-9a-f]+) images=(\d+)", r.stdout, re.M)
     assert len(loads) == 5
-    assert sorted(got.values()) == sorted((int(p, 16), int(n)) for _, p, n in loads)
+    assert sorted(got) == sorted((f, int(p, 16), int(n)) for f, p, n in loads)
 
 
 def test_imhex_islands_match_the_exe() -> None:

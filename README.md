@@ -34,7 +34,9 @@ The source builds the files as Turbo Pascal writes them. The released files diff
 
 - In the runtime library's notice, "Portions Copyright" has a small c in both EXEs, probably from the authors' own copy of the
   library (`docs/RUNTIME.md`).
-- `ISLE.EXE` has 896 more bytes after its end, almost all spaces. DOS never loads them, and their origin is unknown.
+- `ISLE.EXE` has 896 more bytes after its end, mostly spaces. DOS never loads them, and they are not the authors': they
+  hold the file's own size without them and several Windows file times of 12 and 13 July 2002. An unidentified Windows
+  program must have added them then or later.
 
 `make check` applies this difference with `scripts/release-delta`, and nothing else, and requires both results to be equal to
 the released files. `scripts/lib/tpcmp/delta.py` has the bytes.
@@ -181,7 +183,8 @@ load the pattern in the Pattern Editor.
   `gsmall_fnt.hexpat` the font and `music_mbk.hexpat` the music.
 - `setup_dat.hexpat`, `score_dat.hexpat` and `slot_sav.hexpat` show the files the game writes.
 
-They were written from the format notes and have not been run in ImHex yet.
+All of them run in ImHex 1.38.1 on the original files, and what they read there agrees with `scripts/rsc-dump`. They also
+run without the window: `imhex --pl run -i orig/released/TERA.RSC -p imhex/tera_rsc.hexpat`.
 
 ## Ghidra
 

@@ -5,7 +5,10 @@ It is in exactly two places:
      Copyright (c)". SETUP.EXE of the same release has the same small letter, so it probably comes from the authors' own
      copy of the runtime library rather than from a change to the finished file; that copy is not known to survive.
   2. 896 bytes follow the load image (0x1ab70 to the end), all spaces but for the runs below. DOS never loads them, and
-     where they come from is not known. SETUP.EXE has no such bytes: the letter (file offset 0xc72) is all.
+     SETUP.EXE has no such bytes: the letter (file offset 0xc72) is all. Among them are Windows file times (64-bit counts
+     of 100 ns since 1601) at 0x1ab76, 0x1ab7e, 0x1abc1 and 0x1abc9, all of 12 and 13 July 2002, and at 0x1add7
+     the size of the file without them, 0x1ab70. So a Windows program added them, in July 2002 or later; which one, and
+     what the other bytes mean, is not known.
 clean() removes the two and release() adds them. Both refuse a file that does not have the expected bytes.
 """
 import hashlib
