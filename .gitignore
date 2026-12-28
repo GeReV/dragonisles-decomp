@@ -23,6 +23,7 @@
 !/scripts/asmbuild
 !/scripts/callsites
 !/scripts/pasbuild
+!/scripts/release-delta
 !/scripts/rsc-dump
 !/scripts/rtl-rawcheck
 !/scripts/tpcmp

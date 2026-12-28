@@ -1,0 +1,48 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""release-delta — turn a clean build of ISLE.EXE into the released file, by applying the one known alteration.
+
+Why it exists: every known copy of the released ISLE.EXE was altered after it was compiled (one byte of the runtime's
+copyright notice, 896 bytes appended). The source builds the file as compiled; `make check` applies the alteration
+with this tool and compares the result with the released file. scripts/lib/tpcmp/delta.py holds and explains the bytes.
+
+Usage:
+  scripts/release-delta build/ISLE/ISLE.EXE build/ISLE/RELEASED.EXE
+Exit: 0 written, 1 the input is not a clean build, 2 usage or unreadable file.
+"""
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from tpcmp import delta  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("build", type=Path, help="the EXE as built")
+    ap.add_argument("out", type=Path, help="the file to write")
+    a = ap.parse_args()
+    try:
+        raw = a.build.read_bytes()
+    except OSError as e:
+        print(f"release-delta: {a.build}: {e.strerror}", file=sys.stderr)
+        return 2
+    try:
+        out = delta.release(raw)
+    except ValueError as e:
+        print(f"release-delta: {a.build}: {e}", file=sys.stderr)
+        return 1
+    try:
+        a.out.write_bytes(out)
+    except OSError as e:
+        print(f"release-delta: {a.out}: {e.strerror}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
