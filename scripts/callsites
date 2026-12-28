@@ -26,7 +26,7 @@ Usage:
   scripts/callsites --csv 1ded:0c48 > sites.csv    one row per call: target,caller_entry,caller,call_addr,window
   scripts/callsites --verify 1c62:0a49             also fail unless the set of calling functions equals
                                                    the CSV's `callers` column (Ghidra's call graph)
-Options: --exe FILE (default orig/released/ISLE.EXE), --funcs CSV (default docs/census/ISLE.census3-funcs.csv),
+Options: --exe FILE (default orig/released/ISLE.EXE), --funcs CSV (default symbols/ISLE/functions.csv),
   --header-bytes N (default 0x1820: e_cparhdr*16 of ISLE.EXE).
 Window: walks back from the call to the previous CALL, RET/RETF/IRET, unconditional JMP, or the function entry,
 capped at --window instructions. A jump INTO the window from elsewhere is not detected; read the asm for
@@ -85,7 +85,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("targets", nargs="+", metavar="TARGET", help="SEG:OFF or a function name from the funcs CSV")
     ap.add_argument("--exe", default=str(ROOT / "orig/released/ISLE.EXE"))
-    ap.add_argument("--funcs", default=str(ROOT / "docs/census/ISLE.census3-funcs.csv"))
+    ap.add_argument("--funcs", default=str(ROOT / "symbols/ISLE/functions.csv"))
     ap.add_argument("--header-bytes", type=lambda x: int(x, 0), default=0x1820)
     ap.add_argument("--window", type=int, default=24)
     ap.add_argument("--csv", action="store_true")
