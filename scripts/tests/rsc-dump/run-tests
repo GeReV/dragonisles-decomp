@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# run-tests — rsc-dump's test suite (runs the real tool on the original files and on copies changed in one place).
+# Usage: scripts/tests/rsc-dump/run-tests [--help | pytest args]
+# Needs the game's files in orig/released/ (and, for the saved games and scores, the repack's in orig/).
+# Exit: pytest's (0 all passed); 2 usage.
+set -uo pipefail
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  sed -n '2,5s/^# //p' "$0"
+  exit 0
+fi
+here=$(cd "$(dirname "$0")" && pwd)
+exec timeout 900 uv run --no-project --with pytest \
+  pytest -q -p no:cacheprovider "$here/test_rsc_dump.py" "$@"

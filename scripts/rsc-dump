@@ -1,0 +1,828 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""rsc-dump — check and decode the data files of Dragon Isles (*.RSC, GSMALL.FNT, MUSIC.MBK, SETUP.DAT, *.SAV, SCORE.DAT).
+
+Why it exists: the resource files have no header and no directory. Where a block starts and how many there are is
+written in ISLE.EXE, at the calls of the loaders and in one table. So the evidence that the files are completely
+known is two checks:
+  1. every BlockRead call of the program is one of the known ones, with the known size (a loader nobody has read
+     would show up here), and the positions and counts at the calls of the loaders can be read out of the code;
+  2. walked from those positions with the loaders' own formats (docs/formats/*.md), the blocks fill every file from
+     its first byte to its last: no gap, no overlap, no tail.
+A byte that only holds a value, such as a pixel or an image offset, can change without failing the check.
+
+Pictures use the palette the game sets, read from the code: vga_SetGamePalette (1d56:19ac), over it the side colours of
+eng_SetSideColours (1f50:05d9, entries E9h-ECh and FCh-FFh), and for the title group vga_SetScreenPalette (1d56:1c5c).
+Entries 0, 1 and 13-15 are never set and keep the BIOS default of mode 13h. Pixels are one byte each, plane by plane;
+colour 0 is transparent in images and characters.
+
+Maps: the island as it is in EARTH.RSC, with the objects of the file. What 1000:00ea adds when an island starts (the
+player's ships, the fountains at random places) is not drawn, nor are the dragons. The side colours follow the race
+that 1000:00ea gives the computer; its flag colour is random in the game for islands 1 to 6, and here it is the number
+of the people.
+
+Usage:
+  scripts/rsc-dump --check          check the files and the EXE; writes nothing
+  scripts/rsc-dump OUTDIR           the same checks, then write the dump (docs/rsc/ is ignored by git)
+Options: --orig DIR (default orig/released), --repack DIR (default orig: SCORE.DAT and SLOT1-5.SAV exist only in the
+  repack; a missing one is skipped with a message), --exe FILE (default ISLE.EXE in the --orig folder).
+Output: images.png, image2_start.png, image2_newgame.png, image2_title.png, image2_play.png, tiles.png, font.png,
+  maps/islandNN.png; images.csv (position, offset and size of each image), tiles.csv, islands.csv, objects.csv,
+  sides.csv, music.csv (events), setup.json, scores.json, saves/SLOTn.json. Hebrew text is in the order of the file, which
+  is the order on the screen from left to right.
+Exit: 0 OK; 1 a check failed or a file is missing (the message names it); 2 usage.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import re
+import struct
+import sys
+import zlib
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+REPO = Path(__file__).resolve().parents[1]
+RELEASE_FILES = ["IMAGES.RSC", "IMAGE2.RSC", "EARTH.RSC", "TERA.RSC", "GSMALL.FNT", "MUSIC.MBK", "SETUP.DAT"]
+REPACK_FILES = ["SCORE.DAT", "SLOT1.SAV", "SLOT2.SAV", "SLOT3.SAV", "SLOT4.SAV", "SLOT5.SAV"]
+
+HEADER = 0x1820          # e_cparhdr * 16 of ISLE.EXE
+LOAD = 0x1000            # load segment of the addresses used here
+DGROUP = 0x2690
+SEGMENTS = [0x1000, 0x1C2A, 0x1D56, 0x1F50, 0x22DE, 0x22DF, 0x22EF, 0x242A, 0x24AD, 0x24CB, 0x252D, 0x2537, 0x2690]
+
+MAX_CELLS = 6000         # the two count planes of the map, 1f50:08ca 08da
+MAX_OBJECTS = 500        # 1000:07f8
+OBJECT = 44
+IMAGE_SET = 178          # images of one side, 1f50:28c9
+Rows = list[bytes]
+Colour = tuple[int, int, int]
+
+
+class CheckError(Exception):
+    pass
+
+
+def fail(msg: str) -> None:
+    raise CheckError(msg)
+
+
+# ---------------------------------------------------------------- the program
+
+
+@dataclass
+class Call:
+    addr: str
+    pos: int             # file offset of the call instruction
+
+
+class Exe:
+    """ISLE.EXE by load-time addresses."""
+
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+        if len(data) < HEADER or data[:2] != b"MZ" or struct.unpack_from("<H", data, 8)[0] * 16 != HEADER:
+            fail("ISLE.EXE: not the expected MZ file (header of 1820h bytes)")
+        count, table = struct.unpack_from("<H", data, 6)[0], struct.unpack_from("<H", data, 24)[0]
+        relocs = (struct.unpack_from("<HH", data, table + 4 * i) for i in range(count))
+        self.relocs = sorted(HEADER + seg * 16 + off for off, seg in relocs)
+
+    def pos(self, seg: int, off: int) -> int:
+        return HEADER + (seg - LOAD) * 16 + off
+
+    def addr(self, pos: int) -> str:
+        linear = pos - HEADER
+        seg = max(s for s in SEGMENTS if (s - LOAD) * 16 <= linear)
+        return f"{seg:04x}:{linear - (seg - LOAD) * 16:04x}"
+
+    def far_calls(self, seg: int, off: int) -> list[Call]:
+        """Every far call of a routine. A far call has a relocation at its segment word, so none can be missed."""
+        want = b"\x9a" + struct.pack("<HH", off, seg - LOAD)
+        return [Call(self.addr(p - 3), p - 3) for p in self.relocs if self.data[p - 3:p + 2] == want]
+
+    def near_calls(self, seg: int, off: int, end: int) -> list[Call]:
+        """Every `push cs; call near` of a far routine from its own segment, of `end` bytes."""
+        base = self.pos(seg, 0)
+        code = self.data[base:base + end]
+        return [Call(self.addr(base + m.start() + 1), base + m.start() + 1) for m in re.finditer(rb"\x0e\xe8", code)
+                if (m.start() + 4 + struct.unpack_from("<h", code, m.start() + 2)[0]) & 0xFFFF == off]
+
+    def data_at(self, off: int, n: int) -> bytes:
+        p = self.pos(DGROUP, off)
+        return self.data[p:p + n]
+
+    def string(self, seg: int, off: int) -> str:
+        p = self.pos(seg, off)
+        return self.data[p + 1:p + 1 + self.data[p]].decode("cp862")
+
+    def args(self, call: Call, pattern: bytes, what: str) -> list[int]:
+        """The words captured by a pattern that must end just before the call."""
+        m = re.search(pattern + rb"\Z", self.data[call.pos - 40:call.pos], re.S)
+        if m is None:
+            fail(f"ISLE.EXE: {call.addr}: the arguments of {what} are not pushed as expected")
+            raise AssertionError
+        return [int.from_bytes(g, "little") for g in m.groups()]
+
+
+ZERO_LONG = rb"\x31\xc0\x31\xd2\x52\x50"                 # xor ax,ax; xor dx,dx; push dx; push ax
+NAME = rb"\xbf(..)\x0e\x57"                              # mov di,name; push cs; push di
+NIL = rb"\x31\xc0\x50\x50"                               # no result variable: a nil pointer
+
+# Every BlockRead of the program: address of the call -> size (a number of bytes, or how it is computed).
+READS: dict[str, tuple[str, int | str]] = {
+    "1000:5013": ("SLOTn.SAV description, for the menu", 21),
+    "1000:53a1": ("SLOTn.SAV description", 21),
+    "1000:53be": ("SLOTn.SAV island", 2),
+    "1000:53eb": ("SLOTn.SAV number of objects", 2),
+    "1000:540c": ("SLOTn.SAV objects", "44*count"),
+    "1000:5429": ("SLOTn.SAV sides", 88),
+    "1000:5446": ("SLOTn.SAV plan", 17),
+    "1000:5463": ("SLOTn.SAV players", 26),
+    "1000:5480": ("SLOTn.SAV settings", 49),
+    "1000:549d": ("SLOTn.SAV turn", 2),
+    "1c2a:0b4e": ("SCORE.DAT", 170),
+    "1f50:0827": ("SETUP.DAT", 2),
+    "1f50:24ae": ("TERA.RSC number of tiles", 1),
+    "1f50:24e4": ("TERA.RSC tile", 256),
+    "1f50:2525": ("TERA.RSC table", "computed"),
+    "1f50:2596": ("EARTH.RSC width", 2),
+    "1f50:25b2": ("EARTH.RSC height", 2),
+    "1f50:25d8": ("EARTH.RSC map", "computed"),
+    "1f50:25fa": ("EARTH.RSC number of objects", 2),
+    "1f50:261a": ("EARTH.RSC objects", "44*count"),
+    "1f50:2636": ("EARTH.RSC sides", 88),
+    "1f50:283e": ("LVLn.SAV number of objects", 2),
+    "1f50:285e": ("LVLn.SAV objects", "44*count"),
+    "1f50:287a": ("LVLn.SAV sides", 88),
+    "1f50:2e3a": ("image x offset", 1),
+    "1f50:2e62": ("image y offset", 1),
+    "1f50:2e8a": ("image width", 2),
+    "1f50:2eb2": ("image height", 2),
+    "1f50:2f32": ("image pixels", "computed"),
+    "1f50:3105": ("GSMALL.FNT width", 2),
+    "1f50:312c": ("GSMALL.FNT height", 2),
+    "1f50:31af": ("GSMALL.FNT characters", "computed"),
+    "22ef:0adf": ("MUSIC.MBK number of tracks", 1),
+    "22ef:0b5e": ("MUSIC.MBK track length", 2),
+    "22ef:0b9f": ("MUSIC.MBK track", "computed"),
+}
+
+
+@dataclass
+class ImageLoad:
+    file: str
+    pos: int
+    count: int
+    sites: list[str]
+    first: int           # number of the first image in the game's table
+
+
+@dataclass
+class Program:
+    """What ISLE.EXE says about the files."""
+    loads: list[ImageLoad]
+    islands: list[int]
+    tracks: list[tuple[str, int]]
+
+
+def check_names(exe: Exe, call: Call, seg: int, off: int, want: str) -> None:
+    got = exe.string(seg, off)
+    if got.upper() != want:
+        fail(f"ISLE.EXE: {call.addr} loads {got!r}, expected {want}")
+
+
+def sites(exe: Exe, what: str, calls: list[Call], want: list[str]) -> list[Call]:
+    if sorted(c.addr for c in calls) != sorted(want):
+        fail(f"ISLE.EXE: {what} is called from {sorted(c.addr for c in calls)}, expected {sorted(want)}")
+    return calls
+
+
+def check_reads(exe: Exe) -> None:
+    found = {c.addr: c for c in exe.far_calls(0x2537, 0x14B2)}
+    for addr in sorted(set(found) - set(READS)):
+        fail(f"ISLE.EXE: {addr} reads a file and is not in the list of known reads")
+    for addr, (what, size) in READS.items():
+        if addr not in found:
+            fail(f"ISLE.EXE: {addr} ({what}) is not a BlockRead call")
+        before = exe.data[found[addr].pos - 24:found[addr].pos]
+        const = re.search(rb"\xb8(..)\x50(?:" + NIL + rb"|\x8d\xbe..\x16\x57)\Z", before, re.S)
+        objects = re.search(rb"\xb8\x2c\x00\xf7\x26\x84\xc7\x50" + NIL + rb"\Z", before, re.S)
+        got: int | str = "computed"
+        if const:
+            got = int.from_bytes(const[1], "little")
+        elif objects:
+            got = "44*count"
+        if got != size:
+            fail(f"ISLE.EXE: {addr} ({what}) reads {got}, expected {size}")
+
+
+def read_program(exe: Exe) -> Program:
+    check_reads(exe)
+    loads: dict[tuple[str, int, int], ImageLoad] = {}
+
+    def add(file: str, pos: int, count: int, site: str, first: int) -> None:
+        loads.setdefault((file, pos, count), ImageLoad(file, pos, count, [], first)).sites.append(site)
+
+    # eng_LoadImages(name, position, first, last, table): two far calls and the one inside eng_LoadExtraImages.
+    start = {"1000:c1dc": "IMAGES.RSC", "1000:c1f8": "IMAGE2.RSC"}
+    for call in sites(exe, "eng_LoadImages (1f50:2dd5)", exe.far_calls(0x1F50, 0x2DD5), list(start)):
+        name, last, _ = exe.args(call, NAME + ZERO_LONG + rb"\x31\xc0\x50\xb8(..)\x50\xbf(..)\x1e\x57", "eng_LoadImages")
+        check_names(exe, call, 0x1000, name, start[call.addr])
+        add(start[call.addr], 0, last + 1, call.addr, 0)
+    inner = sites(exe, "eng_LoadImages (1f50:2dd5)", exe.near_calls(0x1F50, 0x2DD5, 0x38E0), ["1f50:2faf"])[0]
+    name, base, base2 = exe.args(inner, NAME + rb"\xff\x76\x0a\xff\x76\x08\xb8(..)\x50\x8b\x46\x06\x05(..)\x48\x50"
+                                 rb"\xbf\xa4\x6d\x1e\x57\x0e", "eng_LoadImages")
+    check_names(exe, inner, 0x1F50, name, "IMAGE2.RSC")
+    if base != base2:
+        fail(f"ISLE.EXE: {inner.addr}: first image {base}, but the last is counted from {base2}")
+    # eng_LoadExtraImages(position, count)
+    for call in sites(exe, "eng_LoadExtraImages (1f50:2f6a)", exe.far_calls(0x1F50, 0x2F6A),
+                      ["1000:b861", "1000:bc0f", "1000:bd04", "1000:be96", "1c2a:102c"]):
+        pos, count = exe.args(call, rb"\xb8(..)\x31\xd2\x52\x50\xb8(..)\x50", "eng_LoadExtraImages")
+        add("IMAGE2.RSC", pos, count, call.addr, base)
+    for call in sites(exe, "eng_LoadTiles (1f50:2455)", exe.far_calls(0x1F50, 0x2455), ["1000:bc40", "1000:bfb0"]):
+        check_names(exe, call, 0x1000, exe.args(call, NAME + ZERO_LONG, "eng_LoadTiles")[0], "TERA.RSC")
+    call = sites(exe, "eng_LoadFont (1f50:30b5)", exe.near_calls(0x1F50, 0x30B5, 0x38E0), ["1f50:08ef"])[0]
+    check_names(exe, call, 0x1F50, exe.args(call, NAME + rb"\xb0\x00\x50\x0e", "eng_LoadFont")[0], "GSMALL.FNT")
+    call = sites(exe, "snd_LoadSong (22ef:09b1)", exe.far_calls(0x22EF, 0x09B1), ["1f50:0899"])[0]
+    check_names(exe, call, 0x1F50, exe.args(call, rb"\xb0\x00\x50" + NAME + ZERO_LONG, "snd_LoadSong")[0], "MUSIC.MBK")
+    # eng_LoadIsland(n, full): the name is a variable, the positions are ten longints
+    call = sites(exe, "eng_LoadIsland (1f50:2549)", exe.far_calls(0x1F50, 0x2549), ["1000:0116", "1000:bf3f"])[0]
+    check_names(exe, call, DGROUP, 0x07C0, "EARTH.RSC")
+    islands = list(struct.unpack("<10i", exe.data_at(0x099E, 40)))
+    # snd_PlayTrack (22ef:0cee; track, start again, repeat): 8 of its 11 far calls push a constant, 3 a variable
+    tracks = []
+    for call in exe.far_calls(0x22EF, 0x0CEE):
+        m = re.search(rb"(\xb8(..)|\x31\xc0)\x50\xb0.\x50\xb0.\x50\Z", exe.data[call.pos - 12:call.pos], re.S)
+        if m:
+            tracks.append((call.addr, int.from_bytes(m[2] or b"\0", "little")))
+    return Program(list(loads.values()), islands, tracks)
+
+
+# ---------------------------------------------------------------- the files
+
+
+@dataclass
+class Cursor:
+    """Reads a file in order and keeps the blocks it has gone through."""
+    name: str
+    data: bytes
+    pos: int = 0
+    spans: list[tuple[int, int, str]] = field(default_factory=list)
+
+    def take(self, n: int, what: str) -> bytes:
+        if self.pos < 0 or self.pos + n > len(self.data):
+            fail(f"{self.name}: {what} at 0x{self.pos:x} needs {n} bytes, but the file ends at 0x{len(self.data):x}")
+        self.spans.append((self.pos, self.pos + n, what))
+        self.pos += n
+        return self.data[self.pos - n:self.pos]
+
+    def word(self, what: str) -> int:
+        return int.from_bytes(self.take(2, what), "little")
+
+    def byte(self, what: str) -> int:
+        return self.take(1, what)[0]
+
+    def cover(self) -> str:
+        """The blocks must fill the file from its first byte to its last, each byte once."""
+        reach = 0
+        for a, b, what in sorted(s for s in self.spans if s[0] < s[1]):
+            if a > reach:
+                fail(f"{self.name}: bytes 0x{reach:x}..0x{a:x} are in no block (the next is {what})")
+            if a < reach:
+                fail(f"{self.name}: {what} at 0x{a:x} overlaps the block before it, which ends at 0x{reach:x}")
+            reach = b
+        if reach != len(self.data):
+            fail(f"{self.name}: {len(self.data) - reach} bytes after the last block (0x{reach:x})")
+        return f"COVER {self.name} size={len(self.data)} end={reach} gaps=0 overlaps=0 blocks={len(self.spans)}"
+
+
+@dataclass
+class Image:
+    file: str
+    index: int           # in the file
+    offset: int
+    dx: int
+    dy: int
+    w: int
+    h: int
+    pixels: bytes
+
+
+def walk_images(c: Cursor, load: ImageLoad) -> list[Image]:
+    """1f50:2dd5: x offset, y offset (shortint), width, height (word), width*height pixels."""
+    c.pos, images = load.pos, []
+    for k in range(load.count):
+        start = c.pos
+        dx, dy = struct.unpack("<bb", c.take(2, f"offsets of image {k}"))
+        w, h = c.word(f"width of image {k}"), c.word(f"height of image {k}")
+        if w == 0 or h == 0 or w % 4 or w > 320 or h > 240:
+            fail(f"{c.name}: image {k} at 0x{start:x} is {w}x{h}; the width must be a multiple of 4, the size at most 320x240")
+        images.append(Image(c.name, 0, start, dx, dy, w, h, c.take(w * h, f"pixels of image {k}")))
+    return images
+
+
+@dataclass
+class Obj:
+    raw: bytes
+
+    def word(self, off: int) -> int:
+        return int(struct.unpack_from("<h", self.raw, off)[0])
+
+    def sbyte(self, off: int) -> int:
+        return int(struct.unpack_from("<b", self.raw, off)[0])
+
+    def fields(self) -> dict[str, Any]:
+        """The fields that mean the same for every kind. Bytes 7-10 and 26-41 depend on it and are in `raw`."""
+        return {"x": self.word(0), "y": self.word(2), "owner": self.raw[4], "kind": self.sbyte(5),
+                "order": self.sbyte(6), "dest_x": self.word(11), "dest_y": self.word(13), "mode": self.raw[15],
+                "image": self.word(16), "frame": self.word(18), "building": self.raw[20], "facing": self.sbyte(21),
+                "full_hp": self.word(22), "hp": self.word(24), "strength": self.word(42), "raw": self.raw.hex()}
+
+
+def walk_objects(c: Cursor, where: str) -> list[Obj]:
+    n = c.word(f"number of objects{where}")
+    if n > MAX_OBJECTS:
+        fail(f"{c.name}: {n} objects{where}, more than the {MAX_OBJECTS} the game has room for")
+    return [Obj(c.take(OBJECT, f"object {i + 1}{where}")) for i in range(n)]
+
+
+def check_objects(name: str, where: str, objects: list[Obj], cells: tuple[int, int] | None) -> None:
+    for i, o in enumerate(objects, 1):
+        kind, image = o.sbyte(5), o.word(16) + o.word(18)
+        if not 0 <= kind <= 0x29 or o.raw[4] not in (0, 1, 5):
+            fail(f"{name}: object {i}{where} has kind {kind} and owner {o.raw[4]}")
+        if kind > 4 and not 0 <= image <= 1007:   # the game's own test, 1f50:0c98
+            fail(f"{name}: object {i}{where} has image {image}")
+        if cells and not (0 <= o.word(0) < cells[0] * 16 and 0 <= o.word(2) < cells[1] * 16):
+            fail(f"{name}: object {i}{where} stands at {o.word(0)},{o.word(2)}, off the map")
+
+
+def walk_sides(c: Cursor, where: str) -> list[dict[str, Any]]:
+    out = []
+    for s in range(2):
+        v = struct.unpack("<22h", c.take(44, f"side {s}{where}"))
+        out.append({"grow_limit": v[0], "home_x": v[1], "home_y": v[2], "count": list(v[3:])})
+    return out
+
+
+@dataclass
+class Island:
+    offset: int
+    w: int
+    h: int
+    cells: bytes
+    objects: list[Obj]
+    sides: list[dict[str, Any]]
+
+
+def walk_islands(c: Cursor, offsets: list[int], tiles: int) -> list[Island]:
+    """1f50:2549, at each position of the table 2690:099e."""
+    out = []
+    for i, off in enumerate(offsets, 1):
+        c.pos, where = off, f" of island {i}"
+        w, h = c.word("width" + where), c.word("height" + where)
+        if not 20 <= w or not 12 <= h or w * h > MAX_CELLS:   # the map window is 20 x 12 cells
+            fail(f"{c.name}: island {i} at 0x{off:x} is {w}x{h}")
+        cells = c.take(w * h, "map" + where)
+        if max(cells) >= tiles:
+            fail(f"{c.name}: island {i} has a cell with tile {max(cells)}, TERA.RSC has {tiles}")
+        objects = walk_objects(c, where)
+        check_objects(c.name, where, objects, (w, h))
+        sides = walk_sides(c, where)
+        for s, side in enumerate(sides):
+            for k, n in enumerate(side["count"], 0x12):
+                have = sum(1 for o in objects if o.raw[4] == s and o.sbyte(5) == k)
+                if have != n:
+                    fail(f"{c.name}: island {i} counts {n} objects of kind {k:02x}h for side {s}, but holds {have}")
+        out.append(Island(off, w, h, cells, objects, sides))
+    return out
+
+
+@dataclass
+class Tiles:
+    pixels: list[bytes]
+    table: list[tuple[int, int, int]]   # terrain, first tile and length of the animation
+
+
+def walk_tiles(c: Cursor) -> Tiles:
+    """1f50:2455: n, n*256 bytes, n*3 bytes."""
+    n = c.byte("number of tiles")
+    pixels = [c.take(256, f"tile {t}") for t in range(n)]
+    table = [struct.unpack("<bBB", c.take(3, f"entry of tile {t}")) for t in range(n)]
+    for t, (_, first, length) in enumerate(table):
+        if length and first + length > n:
+            fail(f"{c.name}: the animation of tile {t} runs over tiles {first}..{first + length - 1} of {n}")
+    return Tiles(pixels, [(a, b, d) for a, b, d in table])
+
+
+@dataclass
+class Font:
+    w: int
+    h: int
+    glyphs: list[bytes]
+
+
+def walk_font(c: Cursor) -> Font:
+    """1f50:30b5: width, height, 128 characters from 20h."""
+    w, h = c.word("character width"), c.word("character height")
+    if w == 0 or h == 0 or w % 4:
+        fail(f"{c.name}: a character is {w}x{h}")
+    return Font(w, h, [c.take(w * h, f"character {g + 0x20:02x}h") for g in range(128)])
+
+
+Event = tuple[int, int, int, int]
+
+
+def walk_music(c: Cursor) -> list[list[Event]]:
+    """22ef:09b1: number of tracks, then for each its length and its 5-byte events."""
+    tracks = []
+    for t in range(c.byte("number of tracks")):
+        n = c.word(f"length of track {t}")
+        if n == 0 or n % 5:
+            fail(f"{c.name}: track {t} has {n} bytes, not a multiple of 5")
+        data = c.take(n, f"events of track {t}")
+        events: list[Event] = [(d, a, b, v) for d, a, b, v in struct.iter_unpack("<HBBB", data)]
+        if [i for i, e in enumerate(events) if e[1] & 0xF0 == 0x30] != [len(events) - 1]:
+            fail(f"{c.name}: track {t} must have one end event (30h), its last")
+        for i, (_, cmd, value, _) in enumerate(events):
+            if cmd & 0xF0 not in (0, 0x10, 0x20, 0x30) or cmd & 0x0F > 8:
+                fail(f"{c.name}: event {i} of track {t} has command {cmd:02x}h")
+            if cmd & 0xF0 == 0x20 and value >= 152:
+                fail(f"{c.name}: event {i} of track {t} takes instrument {value} of 152")
+        tracks.append(events)
+    return tracks
+
+
+def text(raw: bytes) -> str:
+    """A Pascal string, CP862, in the order of the file."""
+    return raw[1:1 + min(raw[0], len(raw) - 1)].decode("cp862")
+
+
+def walk_scores(c: Cursor) -> list[dict[str, Any]]:
+    """1c2a:0ab4 reads 170 bytes: ten entries of a longint and a string[12]."""
+    out = []
+    for i in range(10):
+        raw = c.take(17, f"entry {i + 1}")
+        points = struct.unpack_from("<i", raw)[0]
+        bad = raw[4] > 12 or points < 0
+        out.append({"place": i + 1, "points": points, "name": None if bad else text(raw[4:]), "damaged": bad,
+                    "raw": raw.hex()})
+    return out
+
+
+def walk_save(c: Cursor) -> dict[str, Any]:
+    """1000:5302: nine blocks, 207 + 44*n bytes."""
+    title = c.take(21, "description")
+    if title[0] > 20:
+        fail(f"{c.name}: the description has length {title[0]} of 20")
+    island = c.word("island")
+    if not 1 <= island <= 10:
+        fail(f"{c.name}: island {island}")
+    objects = walk_objects(c, "")
+    check_objects(c.name, "", objects, None)
+    sides = walk_sides(c, "")
+    p = struct.unpack("<5h?bb4b", c.take(17, "plan"))
+    plan = {"free_posts": p[0], "next_attack": p[1], "poor_until": p[2], "spare1": p[3], "spare2": p[4],
+            "builder_out": p[5], "want_building": p[6], "want_unit": p[7], "favourites": list(p[8:])}
+    players = []
+    for s in range(2):
+        q = struct.unpack("<BBihhhB", c.take(13, f"player {s}"))
+        players.append(dict(zip(("colour", "level", "money", "income", "spending", "mill_bonus", "race"), q)))
+    raw = c.take(49, "settings")
+    names = ("humanity", "fights_won", "fights_lost", "level", "enemy_min_profit", "island_years", "game_years",
+             "enemy_bonus", "difficulty", "song1", "song2")
+    settings: dict[str, Any] = dict(zip(names, struct.unpack_from("<11h", raw)))
+    settings |= {"people_flag": list(raw[22:26]), "dragon_wait": raw[26], "dragon_parry": raw[27],
+                 "score": struct.unpack_from("<i", raw, 28)[0], "player_name": text(raw[32:])}
+    return {"description": text(title), "island": island, "objects": [o.fields() for o in objects], "sides": sides,
+            "plan": plan, "players": players, "settings": settings, "turn": c.word("turn")}
+
+
+# ---------------------------------------------------------------- all files
+
+
+@dataclass
+class Data:
+    program: Program
+    groups: list[tuple[ImageLoad, list[Image]]]
+    islands: list[Island]
+    tiles: Tiles
+    font: Font
+    music: list[list[Event]]
+    setup: bytes
+    scores: list[dict[str, Any]] | None
+    saves: dict[str, dict[str, Any]]
+
+
+def check_all(exe: Exe, orig: Path, repack: Path) -> Data:
+    program = read_program(exe)
+    print(f"EXE OK reads={len(READS)} image_loads={sum(len(x.sites) for x in program.loads)} "
+          f"islands={len(program.islands)} constant_tracks={len(program.tracks)}")
+    for load in program.loads:
+        print(f"LOAD {load.file} pos=0x{load.pos:x} images={load.count} table_index={load.first} at={','.join(load.sites)}")
+    files: dict[str, Cursor] = {}
+    for name in RELEASE_FILES + REPACK_FILES:
+        path = (orig if name in RELEASE_FILES else repack) / name
+        if name in REPACK_FILES and not path.exists():
+            print(f"SKIP {name}: not in {repack} (only the repack has it)")
+            continue
+        files[name] = Cursor(name, path.read_bytes())
+    groups = []
+    for load in program.loads:
+        groups.append((load, walk_images(files[load.file], load)))
+    for name in ("IMAGES.RSC", "IMAGE2.RSC"):
+        images = sorted((i for load, g in groups if load.file == name for i in g), key=lambda i: i.offset)
+        for k, image in enumerate(images):
+            image.index = k
+    tiles = walk_tiles(files["TERA.RSC"])
+    islands = walk_islands(files["EARTH.RSC"], program.islands, len(tiles.pixels))
+    font = walk_font(files["GSMALL.FNT"])
+    music = walk_music(files["MUSIC.MBK"])
+    for site, track in program.tracks:
+        if track >= len(music):
+            fail(f"MUSIC.MBK: {site} plays track {track}, the file has {len(music)}")
+    setup = files["SETUP.DAT"].take(2, "language and sound")
+    scores = walk_scores(files["SCORE.DAT"]) if "SCORE.DAT" in files else None
+    saves = {n: walk_save(files[n]) for n in files if n.endswith(".SAV")}
+    for c in files.values():
+        print(c.cover())
+    for s in scores or []:
+        if s["damaged"]:
+            print(f"NOTE SCORE.DAT entry {s['place']} holds no valid score (see docs/formats/SAVES.md)")
+    return Data(program, groups, islands, tiles, font, music, setup, scores, saves)
+
+
+# ---------------------------------------------------------------- palette
+
+
+def triples(exe: Exe, seg: int, start: int, end: int, index: bool) -> list[tuple[int, ...]]:
+    """The constant arguments of the vga_SetColour (1d56:1835) calls of a routine: (index,) r, g, b, in code order."""
+    code = exe.data[exe.pos(seg, start):exe.pos(seg, end)]
+    push = rb"\xb0(.)\x50"
+    call = rb"\x0e\xe8" if seg == 0x1D56 else rb"\x9a\x35\x18\x56\x0d"
+    return [tuple(g[0] for g in m.groups()) for m in re.finditer(push * (4 if index else 3) + call, code, re.S)]
+
+
+def expect(what: str, got: int, want: int) -> None:
+    if got != want:
+        fail(f"ISLE.EXE: {what}: {got} colours found, expected {want}")
+
+
+def game_palette(exe: Exe, races: tuple[int, int] = (0, 1), screen: bool = False) -> list[Colour]:
+    """The 256 colours, 6 bits each, scaled to 8 bits."""
+    pal: list[tuple[int, ...]] = [(0, 0, 0)] * 256
+    pal[1], pal[13], pal[14], pal[15] = (0, 0, 42), (63, 21, 63), (63, 63, 21), (63, 63, 63)   # BIOS default
+    level = exe.data_at(0x0144, 6)
+    for i in range(0x10, 0xE8):                               # 1d56:19ba-1a1f, red fastest
+        n = i - 16
+        pal[i] = (level[n % 6], level[n // 6 % 6], level[n // 36 % 6])
+    single = triples(exe, 0x1D56, 0x1A1F, 0x1C5C, True)       # 1d56:1a2e-1c55
+    expect("vga_SetGamePalette (1d56:19ac)", len(single), 35)
+    for i, *rgb in single:
+        pal[i] = tuple(rgb)
+    row = exe.data_at(0x00B4, 12)                             # colour scheme 0, 1d56:18b6
+    for i, t in ((2, 1), (3, 3), (4, 2), (12, 0)):
+        pal[i] = tuple(row[3 * t:3 * t + 3])
+    shades = triples(exe, 0x1F50, 0x05D9, 0x07A6, False)      # 1f50:05d9, five schemes of four
+    expect("eng_SetSideColours (1f50:05d9)", len(shades), 20)
+    for side, race in enumerate(races):
+        first = exe.data_at(0x015C, 2)[side]
+        for k in range(4):
+            pal[first + k] = shades[4 * race + k]
+    if screen:                                                # 1d56:1c5c
+        for i in range(64):
+            pal[16 + i] = (0, (95 - i) * 63 // 95, 63)        # 1c87-1ca7
+            pal[80 + i] = (0, 0, i * 2 // 3 + 21)             # 1cb9-1cd7
+        for i in range(6):
+            pal[0x95 + i] = (63 - i * 6, 63 - i * 6, 63)      # 1d3b-1d6b
+        single = triples(exe, 0x1D56, 0x1C5C, 0x1F05, True)
+        expect("vga_SetScreenPalette (1d56:1c5c)", len(single), 31)
+        for i, *rgb in single:
+            pal[i] = tuple(rgb)
+    return [(r * 255 // 63, g * 255 // 63, b * 255 // 63) for r, g, b in pal]
+
+
+# ---------------------------------------------------------------- pictures
+
+
+def to_rows(pixels: bytes, w: int, h: int) -> Rows:
+    """Four planes of w/4 x h bytes: plane p holds the columns p, p+4, ... (1d56:0fbe, 1d56:1f05)."""
+    q, rows = w // 4, []
+    for y in range(h):
+        row = bytearray(w)
+        for p in range(4):
+            at = p * q * h + y * q
+            row[p::4] = pixels[at:at + q]
+        rows.append(bytes(row))
+    return rows
+
+
+def write_png(path: Path, rows: Sequence[bytes | bytearray], pal: list[Colour], transparent: bool) -> None:
+    def chunk(tag: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
+
+    raw = b"".join(b"\0" + bytes(r) for r in rows)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(rows[0]), len(rows), 8, 3, 0, 0, 0))
+                     + chunk(b"PLTE", b"".join(bytes(c) for c in pal)) + (chunk(b"tRNS", b"\0") if transparent else b"")
+                     + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def sheet(images: list[Rows], per_row: int, gap: int = 2) -> Rows:
+    """Images in reading order, `per_row` a line; the space between them is colour 0."""
+    lines = [images[i:i + per_row] for i in range(0, len(images), per_row)]
+    width = max(sum(len(im[0]) + gap for im in line) for line in lines)
+    out: Rows = []
+    for line in lines:
+        for y in range(max(len(im) for im in line) + gap):
+            row = b"".join((im[y] if y < len(im) else bytes(len(im[0]))) + bytes(gap) for im in line)
+            out.append(row.ljust(width, b"\0"))
+    return out
+
+
+def side_images(exe: Exe, images: list[Image], flags: tuple[int, int]) -> list[Image]:
+    """Images 0-473 of the game's table: the file, then the set of side 1, both in their flag colours."""
+    table = list(images)
+    sets = images[118:118 + IMAGE_SET]
+    shade = [exe.data_at(0x014A + 3 * f, 3) for f in flags]
+    rows = exe.data_at(0x09C6, 6)
+    first, second = exe.data_at(0x015C, 2)
+    for side in range(2):
+        for n, im in enumerate(sets):
+            swap = bytearray(range(256))
+            if side == 1:
+                if 169 <= n <= 173:                               # 1f50:2bba, i = 1
+                    for a, b in zip(rows[:3], rows[3:]):
+                        swap[a] = b
+                for k in range(4):                                # 1f50:2cfb
+                    swap[first + k] = second + k
+            for key, value in zip((0x4D, 0x22, 0x1C), shade[side]):   # 1f50:28c9
+                swap[key] = value
+            new = Image(im.file, im.index, im.offset, im.dx, im.dy, im.w, im.h, im.pixels.translate(bytes(swap)))
+            if side == 0:
+                table[118 + n] = new
+            else:
+                table.append(new)
+    return table
+
+
+def draw(canvas: list[bytearray], im: Image, x: int, y: int, mirrored: bool = False) -> None:
+    """1f50:0037 and 1f50:03b6: the offset is added, colour 0 is not drawn; mirroring leaves the offset alone."""
+    x, y = x + im.dx, y + im.dy
+    for j, row in enumerate(to_rows(im.pixels, im.w, im.h)):
+        if 0 <= y + j < len(canvas):
+            line = canvas[y + j]
+            for i, v in enumerate(reversed(row) if mirrored else row):
+                if v and 0 <= x + i < len(line):
+                    line[x + i] = v
+
+
+def draw_object(exe: Exe, canvas: list[bytearray], table: list[Image], o: Obj) -> None:
+    """1f50:0c4c, in a phase of the animation in which nothing blinks."""
+    kind, x, y, owner, wave = o.sbyte(5), o.word(0), o.word(2), o.raw[4], 1
+    n, left = o.word(16) + o.word(18), o.sbyte(21) < 0
+    if kind <= 4 or o.sbyte(6) == 8 or not 0 <= n < len(table):
+        return
+    at = x
+    if 0x12 <= kind <= 0x1A and o.raw[15] == 12:
+        at += 6 if left else -4
+    elif 0x12 <= kind <= 0x1A and o.raw[15] == 13:
+        at += 10 if left else -10
+    draw(canvas, table[n], at, y, left)
+    if kind >= 0x1B and owner < 2:
+        fx, fy = struct.unpack("<hh", exe.data_at(0x017C + 4 * kind, 4))
+        draw(canvas, table[owner * IMAGE_SET + 292 + wave], x + fx, y + fy)
+    if 0x1C <= kind <= 0x24 and kind != 0x22 and o.word(24) < 40:
+        draw(canvas, table[16 if o.word(24) < 20 else 22], x, y)
+
+
+def draw_map(exe: Exe, island: Island, tiles: list[Rows], table: list[Image]) -> list[bytearray]:
+    canvas = []
+    for row in range(island.h):
+        line = [tiles[island.cells[col * island.h + row]] for col in range(island.w)]
+        canvas += [bytearray(b"".join(t[y] for t in line)) for y in range(16)]
+    for o in sorted(island.objects, key=lambda o: o.word(2)):    # 1f50:0f6b
+        draw_object(exe, canvas, table, o)
+    return canvas
+
+
+# ---------------------------------------------------------------- the dump
+
+
+RACES = {1: 0, 2: 1, 3: 1, 4: 1, 5: 0, 6: 0, 7: 2, 8: 2, 9: 2, 10: 2}     # of the computer, 1000:01e1-0299; 10 keeps 9's
+PEOPLES = {1: 1, 2: 2, 3: 2, 4: 2, 5: 3, 6: 3, 7: 4, 8: 4, 9: 4, 10: 4}   # 1000:01e6-0293
+GROUPS = {("IMAGES.RSC", 0): ("images", 16), ("IMAGE2.RSC", 0): ("image2_start", 13)}
+GROUP_BY_SITE = {"1000:b861": "image2_newgame", "1000:bd04": "image2_title", "1000:bc0f": "image2_play"}
+COMMANDS = {0x00: "note", 0x10: "off", 0x20: "instrument", 0x30: "end"}
+
+
+def write_csv(path: Path, rows: Iterable[dict[str, Any]]) -> None:
+    rows = list(rows)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, list(rows[0]), lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def write_json(path: Path, value: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def music_rows(tracks: list[list[Event]]) -> Iterable[dict[str, Any]]:
+    for t, events in enumerate(tracks):
+        tick = 0
+        for i, (delay, cmd, value, volume) in enumerate(events):
+            tick += delay
+            yield {"track": t, "event": i, "tick": tick, "delay": delay, "command": COMMANDS[cmd & 0xF0],
+                   "voice": cmd & 0x0F, "value": value, "volume": volume}
+
+
+def dump(exe: Exe, data: Data, out: Path) -> None:
+    normal = game_palette(exe)
+    rows = []
+    for load, images in data.groups:
+        name, per_row = GROUPS.get((load.file, load.pos), ("", 6))
+        name = name or next(GROUP_BY_SITE[s] for s in load.sites if s in GROUP_BY_SITE)
+        pal = game_palette(exe, screen=True) if name == "image2_title" else normal
+        write_png(out / f"{name}.png", sheet([to_rows(i.pixels, i.w, i.h) for i in images], per_row), pal, True)
+        rows += [{"file": i.file, "index": i.index, "offset": f"0x{i.offset:x}", "sheet": f"{name}.png",
+                  "table_index": load.first + k, "dx": i.dx, "dy": i.dy, "w": i.w, "h": i.h}
+                 for k, i in enumerate(images)]
+    write_csv(out / "images.csv", sorted(rows, key=lambda r: (r["file"] != "IMAGES.RSC", r["index"])))
+
+    tiles = [to_rows(p, 16, 16) for p in data.tiles.pixels]
+    write_png(out / "tiles.png", sheet(tiles, 16, 1), normal, False)
+    write_csv(out / "tiles.csv", ({"tile": t, "terrain": a, "first": b, "length": n}
+                                  for t, (a, b, n) in enumerate(data.tiles.table)))
+    font = data.font
+    write_png(out / "font.png", sheet([to_rows(g, font.w, font.h) for g in font.glyphs], 16, 1), normal, True)
+
+    images = next(g for load, g in data.groups if load.file == "IMAGES.RSC")
+    kinds = {k: exe.string(DGROUP, 0x01C4 + 19 * k) for k in range(0x12, 0x2A)}
+    island_rows, object_rows, side_rows = [], [], []
+    for i, isl in enumerate(data.islands, 1):
+        table = side_images(exe, images, (0, PEOPLES[i]))
+        write_png(out / "maps" / f"island{i:02d}.png", draw_map(exe, isl, tiles, table),
+                  game_palette(exe, (0, RACES[i])), False)
+        island_rows.append({"island": i, "name": exe.string(DGROUP, 0x0605 + 21 * i), "offset": f"0x{isl.offset:x}",
+                            "width": isl.w, "height": isl.h, "objects": len(isl.objects)})
+        for k, o in enumerate(isl.objects, 1):
+            f = o.fields()
+            object_rows.append({"island": i, "object": k, "kind_name": kinds.get(f["kind"], "")} | f)
+        for s, side in enumerate(isl.sides):
+            side_rows.append({"island": i, "side": s, "grow_limit": side["grow_limit"], "home_x": side["home_x"],
+                              "home_y": side["home_y"]}
+                             | {f"count_{k:02x}h": n for k, n in enumerate(side["count"], 0x12)})
+    write_csv(out / "islands.csv", island_rows)
+    write_csv(out / "objects.csv", object_rows)
+    write_csv(out / "sides.csv", side_rows)
+    write_csv(out / "music.csv", music_rows(data.music))
+    language, sound = data.setup
+    write_json(out / "setup.json", {"language": "Hebrew" if language else "English",
+                                    "sound": {1: "AdLib", 3: "none"}.get(sound, "PC speaker"), "raw": data.setup.hex()})
+    if data.scores is not None:
+        write_json(out / "scores.json", data.scores)
+    for name, save in data.saves.items():
+        write_json(out / "saves" / f"{Path(name).stem}.json", save)
+    print(f"WROTE {out} images={len(rows)} tiles={len(tiles)} maps={len(island_rows)} objects={len(object_rows)} "
+          f"saves={len(data.saves)}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="rsc-dump", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("outdir", nargs="?", type=Path, metavar="OUTDIR")
+    ap.add_argument("--check", action="store_true", help="only check")
+    ap.add_argument("--orig", type=Path, default=REPO / "orig" / "released")
+    ap.add_argument("--repack", type=Path, default=REPO / "orig")
+    ap.add_argument("--exe", type=Path)
+    a = ap.parse_args()
+    if a.check == (a.outdir is not None):
+        ap.print_usage(sys.stderr)
+        print("rsc-dump: give either --check or OUTDIR", file=sys.stderr)
+        return 2
+    try:
+        exe = Exe((a.exe or a.orig / "ISLE.EXE").read_bytes())
+        data = check_all(exe, a.orig, a.repack)
+        if a.outdir:
+            dump(exe, data, a.outdir)
+    except CheckError as e:
+        print(f"rsc-dump: FAILED: {e}", file=sys.stderr)
+        return 1
+    except OSError as e:
+        print(f"rsc-dump: FAILED: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
