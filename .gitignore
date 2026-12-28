@@ -1,0 +1,38 @@
+# Allow-list: everything is ignored except the paths below. The project root also holds the Ghidra
+# project, the original game files, the toolchain and analysis notes, none of which belong here.
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/Makefile
+!/symbols/
+!/imhex/
+
+!/docs/
+/docs/*
+!/docs/PROGRAM.md
+!/docs/RUNTIME.md
+!/docs/UNITS.md
+!/docs/LOADER.md
+!/docs/formats/
+
+!/src/
+
+!/scripts/
+/scripts/*
+!/scripts/asmbuild
+!/scripts/callsites
+!/scripts/pasbuild
+!/scripts/rsc-dump
+!/scripts/rtl-rawcheck
+!/scripts/tpcmp
+!/scripts/lib/
+!/scripts/tests/
+!/scripts/ghidra/
+
+!/.github/
+
+# Tool-local state that can appear inside allowed directories.
+.claude/
+__pycache__/
+.pytest_cache/
