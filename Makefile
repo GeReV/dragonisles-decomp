@@ -61,6 +61,8 @@ run: $(EXE)
 	mkdir -p $(RUN)
 	cp -f $< $(addprefix orig/released/,$(DATA)) $(RUN)/
 	if [ ! -e $(RUN)/SETUP.DAT ]; then cp orig/released/SETUP.DAT $(RUN)/; fi
+	@# the game opens every file for writing too, so a read-only copy would stop it
+	chmod u+w $(RUN)/*
 	$(DOSBOX) -defaultconf -nopromptfolder $(DOSBOX_ARGS) \
 	  -c "mount c $(abspath $(RUN))" -c "c:" -c "ISLE.EXE" -c "exit"
 
