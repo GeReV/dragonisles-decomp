@@ -484,9 +484,10 @@ const
   Operators: array[0..8, 0..1] of Byte = (
     (0, 3), (1, 4), (2, 5), (8, 11), (9, 12), (10, 13), (16, 19), (17, 20),
     (18, 21));
-  { the instrument of each sound effect }
+  { the instrument of each sound effect; there are 11 effects, and the rest of the table is zero (17 or 18 entries:
+    the EXE can't tell, as the next constant starts at an even address) }
   { GLOBAL: ISLE 2690:2896 snd_EffectInstrument }
-  EffectInstrument: array[0..10] of Byte = (22, 29, 12, 114, 65, 120, 9, 11, 118, 96, 121);
+  EffectInstrument: array[0..17] of Byte = (22, 29, 12, 114, 65, 120, 9, 11, 118, 96, 121, 0, 0, 0, 0, 0, 0, 0);
 
 var
   Unused1: Byte;    { never used }
@@ -515,7 +516,7 @@ var
   { GLOBAL: ISLE 2690:cd52 snd_Clock }
   Clock: Integer;
   { not 0 while something plays; TIMER.ASM reads it }
-  { GLOBAL: ISLE 2690:cd54 snd_Playing }
+  { GLOBAL: ISLE 2690:cd54 TickEnabled }
   TickEnabled: Integer;
   Unused4: Word;    { never used }
   { GLOBAL: ISLE 2690:cd58 snd_Device }
@@ -550,7 +551,7 @@ var
   { GLOBAL: ISLE 2690:cd98 snd_Songs }
   Songs: array[0..1] of TSong;
   { timer ticks to the next call of MusicTick; TIMER.ASM counts it down }
-  { GLOBAL: ISLE 2690:cda4 snd_Wait }
+  { GLOBAL: ISLE 2690:cda4 TickCount }
   TickCount: Integer;
   { GLOBAL: ISLE 2690:cda6 snd_TrackSeg }
   TrackSeg: Word;

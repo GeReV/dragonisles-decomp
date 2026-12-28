@@ -188,7 +188,7 @@ address,length,label
 2690:21e4,24,snd_NoteFreq
 2690:21fc,1672,snd_Instruments
 2690:2884,18,snd_Operators
-2690:2896,11,snd_EffectInstrument
+2690:2896,18,snd_EffectInstrument
 2690:28a8,32,kbd_NotQueued
 2690:28c8,118,kbd_ScanOfChar
 2690:293e,100,kbd_EnglishKeys
@@ -296,7 +296,7 @@ address,length,label
 2690:cd4c,2,snd_Vibrato
 2690:cd4e,2,snd_VibratoStep
 2690:cd52,2,snd_Clock
-2690:cd54,2,snd_Playing
+2690:cd54,2,TickEnabled
 2690:cd58,1,snd_Device
 2690:cd59,1,snd_Silent
 2690:cd5a,1,EffectsOn
@@ -311,7 +311,7 @@ address,length,label
 2690:cd68,45,snd_Voices
 2690:cd96,2,snd_Master
 2690:cd98,12,snd_Songs
-2690:cda4,2,snd_Wait
+2690:cda4,2,TickCount
 2690:cda6,2,snd_TrackSeg
 2690:cda8,2,snd_TrackStart
 2690:cdaa,2,snd_TrackPos

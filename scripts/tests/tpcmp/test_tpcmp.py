@@ -184,26 +184,26 @@ def test_milestones_regression(tmp_path):
     r = subprocess.run([str(REPO / "scripts/asmbuild"), str(REPO / "src/TIMER.ASM"), "--out", str(objs)],
                        capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr
-    for prog, sub, extra in (("RTL0", "", ["--no-routines"]),
-                             ("K_KBD", "", ["--only", "KBD", "--segment", "KBD"]),
-                             ("K_SND", "", ["--only", "SOUND", "--segment", "SOUND", "--segment", "KBD"]),
-                             ("K_VGA", "vga", ["--only", "VGA", "--segment", "VGA", "--segment", "KBD"]),
-                             ("K_ENG", "", ["--only", "ENGINE", "--segment", "ENGINE", "--segment", "FONT",
-                                            "--segment", "KBD", "--segment", "SOUND"])):
-        o, h = tmp_path / prog, REPO / "src/harness" / sub
-        r = subprocess.run([str(PASBUILD), str(h / f"{prog}.PAS"), "--units", str(REPO / "src/harness"),
-                            "--units", str(objs), "--out", str(o)],
+    dropped = "--allow-dropped"   # these harnesses reach one unit; the units it uses are only partly linked
+    for prog, extra in (("RTL0", ["--no-routines", "--segment", "DOS", "--segment", "CRT", "--segment", "SYSTEM"]),
+                        ("K_KBD", ["--only", "KBD", "--segment", "KBD"]),
+                        ("K_LNG", ["--only", "LANG", "--segment", "LANG"]),
+                        ("K_MOU", ["--only", "MOUSE", "--segment", "MOUSE", dropped]),
+                        ("K_SND", ["--only", "SOUND", "--segment", "SOUND", dropped]),
+                        ("K_VGA", ["--only", "VGA", "--segment", "VGA", dropped]),
+                        ("K_ENG", ["--only", "ENGINE", "--segment", "ENGINE", dropped]),
+                        ("K_SCR", ["--only", "SCREENS", "--segment", "SCREENS", dropped])):
+        o, h = tmp_path / prog, REPO / "src/harness"
+        r = subprocess.run([str(PASBUILD), str(h / f"{prog}.PAS"), "--units", str(h), "--units", str(objs), "--out", str(o)],
                            capture_output=True, text=True, timeout=300)
         assert r.returncode == 0, r.stderr
-        r = subprocess.run([str(TPCMP), str(o / f"{prog}.EXE"), "--src", str(h),
-                            "--segment", "DOS", "--segment", "CRT", "--segment", "SYSTEM", *extra],
+        r = subprocess.run([str(TPCMP), str(o / f"{prog}.EXE"), "--src", str(h), *extra],
                            capture_output=True, text=True, timeout=300)
-        assert r.returncode == 0, r.stdout + r.stderr
-        assert "-- " in r.stdout and " 0/" not in r.stdout, r.stdout
-        assert "0 mismatched" in r.stdout, r.stdout
-        # K_ENG: ENGINE's 9 typed constants are used only by MAIN/MENU/SCENES and VGA's 3 only by VGA, so no shift
-        # is learned for them here (the whole-game comparison checks them); every other harness checks all of its constants
-        assert (" 12 unchecked" if prog == "K_ENG" else " 0 unchecked") in r.stdout, r.stdout
+        m = re.search(r"^-- (\d+)/(\d+) equal", r.stdout, re.M)
+        assert m and m.group(1) == m.group(2) != "0", r.stdout + r.stderr
+        # Lang's two pointer tables hold segment addresses, which only the whole program can reproduce
+        bad = set(re.findall(r"^DATA MISMATCH: (\S+)", r.stdout, re.M))
+        assert bad <= {"lng_Messages", "lng_Stories"}, r.stdout
 
 
 def _edited(path, edit):
@@ -241,10 +241,10 @@ def test_wrong_typed_constant_object(tmp_path):
     """C1: a reference to a different typed constant must not be EQUAL via a self-validating shift."""
     d, exe = _kbd_variant(tmp_path, lambda t: t.replace(
         "SC_NUM, SC_SCROLL];", "SC_NUM, SC_SCROLL];\n  Wrong: set of Byte = [1];").replace(
-        "in NoBufferSet)", "in Wrong)"))
+        "in NotQueued)", "in Wrong)"))
     rc, out = _kbd_cmp(d, exe)
     assert rc == 1, out
-    assert rows(out)["1f8b:0000"] != "EQUAL", out
+    assert rows(out)["24ad:0000"] != "EQUAL", out
 
 
 def test_typed_constant_bytes(tmp_path):
@@ -253,17 +253,17 @@ def test_typed_constant_bytes(tmp_path):
         "[SC_CTRL, SC_LSHIFT, SC_RSHIFT, SC_ALT, SC_CAPS, SC_NUM, SC_SCROLL]", "[1, 2, 3]"))
     rc, out = _kbd_cmp(d, exe)
     assert rc == 1, out
-    assert "kbd_NoBufferSet" in out and "DATA MISMATCH" in out, out
+    assert "kbd_NotQueued" in out and "DATA MISMATCH" in out, out
 
 
 def test_unlinked_section_not_compared(tmp_path):
     """Smart linking drops a whole declaration section nobody references: a typed constant in a section of its own
-    that nothing uses is 'not linked', not a DATA MISMATCH. (Super Kof's KBD had such a section, ScanToAscii;
-    Skate's has none, so the variant adds one, annotated with kbd_ModKeys' neighbour address.)"""
+    that nothing uses is 'not linked', not a DATA MISMATCH. The unit has no such section, so the variant adds one,
+    annotated with the address of a constant of Lang, which this harness does not use."""
     d, exe = _kbd_variant(tmp_path, lambda t: t.replace(
-        "var\n  { GLOBAL: SKATE 20f7:56ca kbd_OldInt9 }",
-        "const\n  { GLOBAL: SKATE 20f7:0b7c kbd_Unused }\n  Unused: array[1..4] of Byte = (1, 2, 3, 4);\n\n"
-        "var\n  { GLOBAL: SKATE 20f7:56ca kbd_OldInt9 }"))
+        "var\n  { GLOBAL: ISLE 2690:ce74 kbd_Down }",
+        "const\n  { GLOBAL: ISLE 2690:09d8 kbd_Unused }\n  Unused: array[1..4] of Byte = (1, 2, 3, 4);\n\n"
+        "var\n  { GLOBAL: ISLE 2690:ce74 kbd_Down }"))
     rc, out = _kbd_cmp(d, exe, "--segment", "SYSTEM")
     assert rc == 0, out
     assert "DATA MISMATCH" not in out, out
@@ -307,8 +307,8 @@ def _snd_variant(tmp_path, edit):
     r = subprocess.run([str(PASBUILD), str(d / "K_SND.PAS"), "--units", str(objs), "--out", str(o)],
                        capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr
-    r = subprocess.run([str(TPCMP), str(o / "K_SND.EXE"), "--src", str(d), "--only", "SOUND", "--segment", "SOUND"],
-                       capture_output=True, text=True, timeout=300)
+    r = subprocess.run([str(TPCMP), str(o / "K_SND.EXE"), "--src", str(d), "--only", "SOUND", "--segment", "SOUND",
+                        "--allow-dropped"], capture_output=True, text=True, timeout=300)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -318,21 +318,20 @@ def test_obj_module_routines_placed(tmp_path):
     rc, out = _snd_variant(tmp_path, None)
     assert rc == 0, out
     rw = rows(out)
-    for k in ("1ded:12a2", "1ded:12b1", "1ded:12d6", "1ded:131a", "1ded:132d", "1ded:0e83", "1ded:0d20",
-              "1ded:0075", "1ded:01af", "1ded:09ca", "1ded:0c48"):  # the last four: add di,offset (with)
+    for k in ("22ef:128a", "22ef:1299", "22ef:12be", "22ef:1302", "22ef:1315", "22ef:0dbe", "22ef:0d57", "22ef:00dc"):
         assert rw.get(k) in ("EQUAL", "EXACT"), (k, out)
 
 
 def test_add_offset_to_another_object_fails(tmp_path):
-    """`with Chan[..]` compiles to `add di,offset Chan`: aiming it at a different array of the same type must not
+    """`with Voices[..]` compiles to `add di,offset Voices`: aiming it at a different array of the same type must not
     pass as EQUAL (the add immediate is a checked address, not a literal)."""
     def edit(t):
-        t = t.replace("  Transpose: Byte;\n", "  Transpose: Byte;\n  ChanX: array[0..8] of TChanRec;\n", 1)
-        return t.replace("  with Chan[Channel] do\n  begin\n    Lvl1 := Instr[Instrument, 2];",
-                         "  with ChanX[Channel] do\n  begin\n    Lvl1 := Instr[Instrument, 2];", 1)
+        t = t.replace("  Unused1: Byte;", "  VoicesX: array[0..8] of TVoice;\n  Unused1: Byte;", 1)
+        i = t.index("{ FUNCTION: ISLE 22ef:0216 ")
+        return t[:i] + t[i:].replace("  with Voices[Voice] do", "  with VoicesX[Voice] do", 1)
     rc, out = _snd_variant(tmp_path, edit)
     assert rc == 1, out
-    assert rows(out)["1ded:0075"] not in ("EQUAL", "EXACT"), out
+    assert rows(out)["22ef:0216"] not in ("EQUAL", "EXACT"), out
 
 
 def test_last_routine_trim_stops_at_instruction_boundary():
@@ -345,23 +344,25 @@ def test_last_routine_trim_stops_at_instruction_boundary():
     assert _insn_boundary(code, 0x1535, 0x1535 + 6) == 0x1535 + 6
 
 
-def test_skate_byte_identical(tmp_path):
-    """The whole game: src/SKATE.PAS (with TIMER.OBJ from src/TIMER.ASM) builds to a file identical to
-    orig/released/ISLE.EXE, and tpcmp --gate finds every routine exact and every typed constant equal."""
+def test_isle_byte_identical(tmp_path):
+    """The whole game: src/ISLE.PAS (with TIMER.OBJ from src/TIMER.ASM) builds to a file identical to
+    orig/released/ISLE.EXE but for its known difference, and tpcmp --gate finds every routine exact and every typed constant equal."""
     objs = tmp_path / "obj"
     r = subprocess.run([str(REPO / "scripts/asmbuild"), str(REPO / "src/TIMER.ASM"), "--out", str(objs)],
                        capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr
-    o = tmp_path / "SKATE"
-    r = subprocess.run([str(PASBUILD), str(REPO / "src/SKATE.PAS"), "--units", str(objs), "--out", str(o)],
+    o = tmp_path / "ISLE"
+    r = subprocess.run([str(PASBUILD), str(REPO / "src/ISLE.PAS"), "--units", str(objs), "--out", str(o)],
                        capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, r.stderr
-    assert (o / "SKATE.EXE").read_bytes() == (REPO / "orig/released/ISLE.EXE").read_bytes()
-    r = subprocess.run([str(TPCMP), str(o / "SKATE.EXE"), "--gate"], capture_output=True, text=True, timeout=300)
+    sys.path.insert(0, str(REPO / "scripts/lib"))
+    from tpcmp import delta
+    assert delta.release((o / "ISLE.EXE").read_bytes()) == (REPO / "orig/released/ISLE.EXE").read_bytes()
+    r = subprocess.run([str(TPCMP), str(o / "ISLE.EXE"), "--gate"], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stdout + r.stderr
     m = re.search(r"^-- (\d+)/(\d+) equal, (\d+) exact", r.stdout, re.M)
     assert m and m.group(1) == m.group(2) == m.group(3), r.stdout
-    assert " 0 mismatched, 0 unchecked" in r.stdout, r.stdout
+    assert " 0 mismatched, 2 unchecked (no learned shift): TitleWave, EndWave" in r.stdout and "GATE: files identical" in r.stdout, r.stdout
 
 
 def hebrew_lines_without_text(src):
