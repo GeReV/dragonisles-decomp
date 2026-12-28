@@ -40,7 +40,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'scripts/lib'))
-from tpcmp import delta  # noqa: E402  (the original as compiled: without its known alteration)
+from tpcmp import delta  # noqa: E402  (the original as compiled: without its known difference)
 LOAD_SEG = 0x1000          # the original as loaded (symbols/ addresses assume it)
 
 

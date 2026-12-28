@@ -3,14 +3,15 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""release-delta — turn a clean build of ISLE.EXE into the released file, by applying the one known alteration.
+"""release-delta — turn a clean build of ISLE.EXE or SETUP.EXE into the released file, by applying the one known difference.
 
-Why it exists: every known copy of the released ISLE.EXE was altered after it was compiled (one byte of the runtime's
-copyright notice, 896 bytes appended). The source builds the file as compiled; `make check` applies the alteration
-with this tool and compares the result with the released file. scripts/lib/tpcmp/delta.py holds and explains the bytes.
+Why it exists: the released ISLE.EXE differs from a clean build in one letter of the runtime's copyright notice and in 896
+bytes after the end of the program. The source builds the clean file; `make check` applies the difference with this tool and
+compares the result with the released file. SETUP.EXE differs in the same letter only. scripts/lib/tpcmp/delta.py holds and explains the bytes.
 
 Usage:
   scripts/release-delta build/ISLE/ISLE.EXE build/ISLE/RELEASED.EXE
+  scripts/release-delta build/SETUP/SETUP.EXE build/SETUP/RELEASED.EXE
 Exit: 0 written, 1 the input is not a clean build, 2 usage or unreadable file.
 """
 import argparse

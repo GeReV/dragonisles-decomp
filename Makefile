@@ -1,8 +1,8 @@
 # Dragon Isles rebuild. The toolchain and the original game files are not in this repository:
 # see README.md (Building) for what goes in toolchain/ and orig/.
 #
-#   make            build build/ISLE/ISLE.EXE
-#   make check      build, then require it equal to orig/released/ISLE.EXE (see release-delta)
+#   make            build build/ISLE/ISLE.EXE and build/SETUP/SETUP.EXE
+#   make check      build, then require both equal to the files in orig/released/ (see scripts/release-delta)
 #   make compare    build, then compare it routine by routine (scripts/tpcmp --gate)
 #   make runtime    build the runtime harness RTL0 and check its runtime segments (tpcmp, rtl-rawcheck)
 #   make test       run the test suites (tpcmp, rsc-dump)
@@ -12,7 +12,8 @@
 
 SRC     := src
 EXE     := build/ISLE/ISLE.EXE
-SOURCES := $(wildcard $(SRC)/*.PAS $(SRC)/*.INC)
+SETUP   := build/SETUP/SETUP.EXE
+SOURCES := $(filter-out $(SRC)/SETUP.PAS,$(wildcard $(SRC)/*.PAS $(SRC)/*.INC))
 OBJ     := build/obj/TIMER.OBJ
 RUN     := build/run
 DOSBOX  ?= $(or $(TPFIDB_DOSBOX),toolchain/dosbox-x/dosbox-x)
@@ -20,19 +21,24 @@ DATA    := IMAGES.RSC IMAGE2.RSC EARTH.RSC TERA.RSC GSMALL.FNT MUSIC.MBK
 
 .PHONY: all check compare runtime test resources run clean
 
-all: $(EXE)
+all: $(EXE) $(SETUP)
 
 $(EXE): $(SOURCES) $(OBJ)
 	scripts/pasbuild $(SRC)/ISLE.PAS --units build/obj --out $(dir $@)
+
+$(SETUP): $(SRC)/SETUP.PAS
+	scripts/pasbuild $< --out $(dir $@)
 
 # The sound unit links one assembler module ({$L TIMER.OBJ}), assembled with TASM 2.0.
 build/obj/%.OBJ: $(SRC)/%.ASM
 	scripts/asmbuild $< --out $(dir $@)
 
-check: $(EXE)
+check: $(EXE) $(SETUP)
 	scripts/release-delta $(EXE) build/ISLE/RELEASED.EXE
 	cmp build/ISLE/RELEASED.EXE orig/released/ISLE.EXE
-	@echo "ISLE.EXE plus the known delta is byte-identical to the released file."
+	scripts/release-delta $(SETUP) build/SETUP/RELEASED.EXE
+	cmp build/SETUP/RELEASED.EXE orig/released/SETUP.EXE
+	@echo "ISLE.EXE and SETUP.EXE, with the known difference applied, are byte-identical to the released files."
 
 compare: $(EXE)
 	scripts/tpcmp $(EXE) --gate

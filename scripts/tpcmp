@@ -168,7 +168,7 @@ def main(argv):
                 w.writerow([r.key, r.name, r.orig_size, r.new_size, int(r.exact), int(r.equal), f"{r.ratio:.4f}"])
     rc = 1 if bad or cmp_.conflicts or dbad else 0
     if args.gate:
-        raw = orig.mz.raw   # the released file without its known alteration: see lib/tpcmp/delta.py
+        raw = orig.mz.raw   # the released file without its known difference: see lib/tpcmp/delta.py
         regions = compare.gate(raw, new.mz.raw)
         if regions:
             rc = 1

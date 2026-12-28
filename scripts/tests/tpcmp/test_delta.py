@@ -1,4 +1,5 @@
 """The known difference between a clean build and the released ISLE.EXE (scripts/lib/tpcmp/delta.py)."""
+import subprocess
 import sys
 from pathlib import Path
 
@@ -35,3 +36,13 @@ def test_refuses_other_files():
         delta.release(raw)
     with pytest.raises(ValueError):
         delta.release(delta.clean(raw)[:-1])
+
+
+def test_setup_byte_identical(tmp_path):
+    """src/SETUP.PAS builds the released SETUP.EXE but for the letter of the notice."""
+    r = subprocess.run([str(REPO / "scripts/pasbuild"), str(REPO / "src/SETUP.PAS"), "--out", str(tmp_path)],
+                       capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr
+    built, want = (tmp_path / "SETUP.EXE").read_bytes(), (REPO / "orig/released/SETUP.EXE").read_bytes()
+    assert built != want
+    assert delta.release(built) == want
