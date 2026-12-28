@@ -1,6 +1,6 @@
-{ Included in ISLE.PAS: segment 1000, second part. Orders for the units, their moves and fights, farming, the message
-  area, buildings that fall or are started, the player's dragon, saved games, the options and report windows, the
-  attacks of the computer, and the player's input. }
+{ Included in ISLE.PAS, the second part of the main program: orders for the units, their moves and fights, farming,
+  the message area, buildings that fall or are started, the player's dragon, saved games, the options and report
+  windows, the attacks of the computer, and the player's input. }
 
 type
   TDescription = string[20];          { of a saved game }
@@ -11,6 +11,15 @@ const
   SC_O = 24; SC_P = 25; SC_A = 30; SC_S = 31; SC_D = 32; SC_F = 33; SC_G = 34; SC_H = 35; SC_K = 37; SC_L = 38;
   SC_B = 48; SC_N = 49; SC_M = 50; SC_F2 = 60; SC_HOME = 71; SC_PGUP = 73; SC_GREY_PLUS = 78; SC_END = 79;
   SC_PGDN = 81;
+
+  RIPE = 3;                      { a ripe field is this much above its CropCell }
+  CASTLE_IMAGE = 62;             { a castle is a tower with this picture }
+  FIRE_PRICE = 320 * DOLLAR;     { of a ball of fire }
+  COMMAND_RELEASE = 9;           { a GroupCommand that is not an order: go free }
+  EMPTY_SLOT = #1;               { the description of a slot without a saved game }
+
+  { the message area: MessageLines }
+  MESSAGE_LINES = 4; MESSAGE_WIDTH = 25;
 
 { these three stand in the next part }
 procedure OrderUnitTo(ObjNo, X, Y: Integer; Spread: Boolean); forward;
@@ -168,8 +177,8 @@ procedure ShowWounds(ObjNo: Integer);
 var
   Unused, PuffX: Integer;
 begin
-  if (Objects[ObjNo].Hp > Objects[ObjNo].InitDamage div 2) or (DetailLevel = 0)
-    or (Objects[ObjNo].Order = ORDER_TRAIN) then
+  if (Objects[ObjNo].Hp > Objects[ObjNo].InitDamage div 2) or (DetailLevel = 0) or
+    (Objects[ObjNo].Order = ORDER_TRAIN) then
     Exit;
 
   if (DetailLevel = 3) and (Objects[ObjNo].Ci = 0) then
@@ -280,8 +289,8 @@ begin
         Ci := FirstFrame + Random(2) * 3;
     end;
 
-    if (Objects[Opponent].Kind < KIND_PEASANT) or (Objects[Opponent].Mode <> MODE_FIGHTING)
-      or (Objects[Opponent].Owner = Owner) then
+    if (Objects[Opponent].Kind < KIND_PEASANT) or (Objects[Opponent].Mode <> MODE_FIGHTING) or
+      (Objects[Opponent].Owner = Owner) then
     begin
       Mode := MODE_READY;
       StepX := 0;
@@ -317,7 +326,7 @@ begin
     Cell := X div 16 * MapHeight + Y div 16;
     Tile := Map[Cell];
 
-    if (CropCell[0] + 3 = Tile) or (CropCell[1] + 3 = Tile) or (CropCell[2] + 3 = Tile) then
+    if (Tile = CropCell[0] + RIPE) or (Tile = CropCell[1] + RIPE) or (Tile = CropCell[2] + RIPE) then
     begin
       Mode := MODE_HARVEST;
       Follow := 10;
@@ -332,7 +341,7 @@ begin
       else
         Ci := 12 - X mod 8 div 2;
     end
-    else if (CropCell[0] <= Tile) and ((Ci = 6) or (Ci = 7)) then
+    else if (Tile >= CropCell[0]) and ((Ci = 6) or (Ci = 7)) then
       if Facing >= 0 then
         Ci := X mod 8 div 2 + 13
       else
@@ -351,7 +360,8 @@ begin
     begin
       Cell := X div 16 * MapHeight + Y div 16;
 
-      if (Map[Cell] = CropCell[0] + 3) or (Map[Cell] = CropCell[1] + 3) or (Map[Cell] = CropCell[2] + 3) then
+      if (Map[Cell] = CropCell[0] + RIPE) or (Map[Cell] = CropCell[1] + RIPE) or
+        (Map[Cell] = CropCell[2] + RIPE) then
         if Follow > 0 then
         begin
           if Ci = 7 then
@@ -363,7 +373,7 @@ begin
         end
         else
         begin
-          Follow := Map[Cell] - 3;
+          Follow := Map[Cell] - RIPE;
           Mode := MODE_READY;
           Inc(Map[Cell]);
         end
@@ -546,16 +556,16 @@ end;
 { FUNCTION: ISLE 1000:425b BurstObject }
 procedure BurstObject(Kind: ShortInt; X, Y: Integer);
 var
-  I, Picture, Pieces, Height: Integer;
+  I, ImageNo, Pieces, Height: Integer;
 begin
-  Picture := DebrisTab[Kind, 0];
+  ImageNo := DebrisTab[Kind, 0];
   Pieces := DebrisTab[Kind, 1];
   Height := Images[UnitPic[Kind]].H;
   Pieces := Pieces * 2;  { never used: the height took its place }
 
   for I := 1 to Height do
   begin
-    NewObject(X + Random(9) - 4, Y, Picture, KIND_PARTICLE, ORDER_NONE, False, 0, 0, 0);
+    NewObject(X + Random(9) - 4, Y, ImageNo, KIND_PARTICLE, ORDER_NONE, False, 0, 0, 0);
     Objects[Gac].Ci := Random(2);
     Objects[Gac].StepX := Random(16) - 8;
     Objects[Gac].StepY := -6 - Random(2);
@@ -585,7 +595,7 @@ begin
       Inc(Y, 8);
       Inc(Line);
 
-      if Line = 4 then
+      if Line = MESSAGE_LINES then
         Line := 0;
     end;
   end;
@@ -597,7 +607,7 @@ end;
 procedure AddMessage(Text: string);
 var
   I, J, Len: Integer;
-  Piece: string[25];
+  Piece: string[MESSAGE_WIDTH];
 begin
   I := 1;
   MessageLines[MessageTop] := '';
@@ -609,17 +619,17 @@ begin
     while (I <= Length(Text)) and (Text[I] <> ' ') do
     begin
       Inc(Piece[0]);
-      Piece[Ord(Piece[0])] := Text[I];
+      Piece[Length(Piece)] := Text[I];
       Inc(I);
     end;
 
     Len := Length(MessageLines[MessageTop]);
 
-    if Length(Piece) + Len > 25 then
+    if Length(Piece) + Len > MESSAGE_WIDTH then
     begin
       Inc(MessageTop);
 
-      if MessageTop = 4 then
+      if MessageTop = MESSAGE_LINES then
         MessageTop := 0;
 
       MessageLines[MessageTop] := '';
@@ -635,11 +645,11 @@ begin
     begin
       Inc(I);
 
-      if Length(MessageLines[MessageTop]) = 25 then
+      if Length(MessageLines[MessageTop]) = MESSAGE_WIDTH then
       begin
         Inc(MessageTop);
 
-        if MessageTop = 4 then
+        if MessageTop = MESSAGE_LINES then
           MessageTop := 0;
 
         MessageLines[MessageTop] := ' ';
@@ -651,7 +661,7 @@ begin
 
   Inc(MessageTop);
 
-  if MessageTop = 4 then
+  if MessageTop = MESSAGE_LINES then
     MessageTop := 0;
 
   DrawMessages;
@@ -668,11 +678,10 @@ begin
   else
     Kind := Objects[ObjNo].Kind;
 
-  { picture 62 is the castle }
-  if (Kind = KIND_TOWER) and (Objects[ObjNo].Ii = 62) then
+  if (Kind = KIND_TOWER) and (Objects[ObjNo].Ii = CASTLE_IMAGE) then
     Kind := KIND_CASTLE;
 
-  if Language = 1 then
+  if Language = HEBREW then
     ObjectName := KindNamesHeb[Kind]
   else
     ObjectName := KindNames[Kind];
@@ -682,7 +691,7 @@ end;
 { FUNCTION: ISLE 1000:46a8 AddKindMessage }
 procedure AddKindMessage(Kind: ShortInt; Text: TCaption);
 begin
-  if Language = 1 then
+  if Language = HEBREW then
     AddMessage(Text + ' ' + KindNamesHeb[Kind])
   else
     AddMessage(KindNames[Kind] + ' ' + Text);
@@ -701,12 +710,12 @@ begin
 
   if Obj^.Hp = 0 then
   begin
-    if (Obj^.Owner = 1) and (Obj^.Kind = KIND_TOWER) and (Obj^.Ii = 62) and (Island < 10) then
+    if (Obj^.Owner = 1) and (Obj^.Kind = KIND_TOWER) and (Obj^.Ii = CASTLE_IMAGE) and (Island < 10) then
     begin
       Loot := Random(450) + 50;
       Str(Loot, Number);
       AddMessage(Number + Messages[Language, 54]^);
-      Players[0].Money := Players[0].Money + Loot * 64;
+      Players[0].Money := Players[0].Money + Loot * DOLLAR;
       ShowMoney(0);
     end;
 
@@ -748,7 +757,7 @@ begin
     BuildingStands := False;
 
     { the pictures of the three peasants' homes }
-    if (Obj^.Ii = 34) or (Obj^.Ii = 85) or (Obj^.Ii = 89) then
+    if (Obj^.Ii = HOME_IMAGE_1) or (Obj^.Ii = HOME_IMAGE) or (Obj^.Ii = HOME_IMAGE_2) then
       RemoveHomeArea(Obj^.X, Obj^.Y)
     else
       RemoveBuildingArea(Obj^.X, Obj^.Y);
@@ -791,7 +800,7 @@ var
 begin
   with Objects[ObjNo] do
   begin
-    TakeMoney(Objects[ObjNo].Owner, Price[BuildingKind] * 64);
+    TakeMoney(Objects[ObjNo].Owner, Price[BuildingKind] * DOLLAR);
     ShowMoney(0);
     NewObject(X, Y, UnitPic[BuildingKind], BuildingKind, ORDER_NONE, True, Owner, HitPointsOf[BuildingKind], 0);
     SetUpBuilding(Gac);
@@ -824,9 +833,9 @@ begin
   Count := MenuSize[Settings.Level];
   Top := (Count + 2) div 3 * 34 div 2;
   OpenWindow(16, 96 - Top - 8, 303, Top + 96 + 8);
-  Money := Players[Objects[ObjNo].Owner].Money div 64;
+  Money := Players[Objects[ObjNo].Owner].Money div DOLLAR;
   Top := 96 - Top;
-  Str(Price[MenuKinds[1]]: 4, PriceText);  { never used }
+  Str(Price[MenuKinds[1]]:4, PriceText);  { never used }
   ClearAreas;
   DrawBuyButton(36, Top, MenuKinds[1], 2, Ord((Price[MenuKinds[1]] > Money) or not SiteFree));
 
@@ -917,11 +926,11 @@ end;
 { FUNCTION: ISLE 1000:4f24 SlotFileName }
 function SlotFileName(Slot: Integer): TCaption;
 begin
-  SlotFile[5] := Chr(Slot + 48);
+  SlotFile[5] := Chr(Slot + Ord('0'));
   SlotFileName := SlotFile;
 end;
 
-{ The menu of the five saved games. Returns the slot with its description, which is #1 for an empty one, or -1. }
+{ The menu of the five saved games. Returns the slot with its description (EMPTY_SLOT if it has no game), or -1. }
 { FUNCTION: ISLE 1000:4f50 ChooseSlot }
 function ChooseSlot(var Description: TDescription; FromTitle: Boolean): Integer;
 var
@@ -946,7 +955,7 @@ begin
     if IOResult = 0 then
     begin
       Empty[I] := False;
-      BlockRead(F, Descriptions[I], 21);
+      BlockRead(F, Descriptions[I], SizeOf(TDescription));
       Close(F);
     end
     else
@@ -970,7 +979,7 @@ begin
     ChooseSlot := Choice - 1;
 
     if Empty[Choice - 1] then
-      Description := #1
+      Description := EMPTY_SLOT
     else
       Description := Descriptions[Choice - 1];
   end
@@ -991,7 +1000,7 @@ begin
 
   if Slot <> -1 then
   begin
-    if Description = #1 then
+    if Description = EMPTY_SLOT then
       Description := '';
 
     AskString(Description, Messages[Language, 14]^);
@@ -1005,15 +1014,15 @@ begin
         AddMessage(Messages[Language, 17]^)
       else
       begin
-        BlockWrite(F, Description, 21);
-        BlockWrite(F, Island, 2);
-        BlockWrite(F, Acn, 2);
+        BlockWrite(F, Description, SizeOf(Description));
+        BlockWrite(F, Island, SizeOf(Island));
+        BlockWrite(F, Acn, SizeOf(Acn));
         BlockWrite(F, Objects[1], SizeOf(TObject) * Acn);
         BlockWrite(F, Sides, SizeOf(Sides));
         BlockWrite(F, Plan, SizeOf(Plan));
         BlockWrite(F, Players, SizeOf(Players));
         BlockWrite(F, Settings, SizeOf(Settings));
-        BlockWrite(F, Turn, 2);
+        BlockWrite(F, Turn, SizeOf(Turn));
         Close(F);
       end;
     end;
@@ -1031,7 +1040,7 @@ var
 begin
   Slot := ChooseSlot(Description, FromTitle);
 
-  if (Slot < 0) or (Description = #1) then
+  if (Slot < 0) or (Description = EMPTY_SLOT) then
     LoadGame := False
   else
   begin
@@ -1047,16 +1056,16 @@ begin
     end
     else
     begin
-      BlockRead(F, Description, 21);
-      BlockRead(F, Island, 2);
+      BlockRead(F, Description, SizeOf(Description));
+      BlockRead(F, Island, SizeOf(Island));
       StartIsland(Island, 0, 0, 0);
-      BlockRead(F, Acn, 2);
+      BlockRead(F, Acn, SizeOf(Acn));
       BlockRead(F, Objects[1], SizeOf(TObject) * Acn);
       BlockRead(F, Sides, SizeOf(Sides));
       BlockRead(F, Plan, SizeOf(Plan));
       BlockRead(F, Players, SizeOf(Players));
       BlockRead(F, Settings, SizeOf(Settings));
-      BlockRead(F, Turn, 2);
+      BlockRead(F, Turn, SizeOf(Turn));
       Close(F);
 
       ColourSide(1, Players[1].Colour);
@@ -1155,14 +1164,9 @@ begin
   Choice := RunDialog;
 
   case Choice of
-    SC_M:
-      ShowIslandMap;
-
-    SC_L:
-      ShowLandUse(Player);
-
-    SC_O:
-      OptionsMenu;
+    SC_M: ShowIslandMap;
+    SC_L: ShowLandUse(Player);
+    SC_O: OptionsMenu;
   end;
 end;
 
@@ -1172,7 +1176,7 @@ procedure ClearMessages;
 begin
   MessageTop := 0;
 
-  while MessageTop < 4 do
+  while MessageTop < MESSAGE_LINES do
   begin
     MessageLines[MessageTop] := '';
     Inc(MessageTop);
@@ -1231,9 +1235,9 @@ var
   I: Integer;
 begin
   for I := 1 to Acn do
-    if (Objects[I].Kind >= KIND_SWORDSMEN) and (Objects[I].Kind <= KIND_SPY)
-      and (Objects[I].Order = ORDER_WAIT_ATTACK) and (Objects[I].Owner = Side)
-      and (Objects[I].Mode <> MODE_FIGHTING) then
+    if (Objects[I].Kind >= KIND_SWORDSMEN) and (Objects[I].Kind <= KIND_SPY) and
+      (Objects[I].Order = ORDER_WAIT_ATTACK) and (Objects[I].Owner = Side) and
+      (Objects[I].Mode <> MODE_FIGHTING) then
       OrderAttack(Objects[I], Target);
 end;
 
@@ -1247,15 +1251,15 @@ begin
   Victim := 1;
 
   for I := 1 to Acn do
-    if (Objects[I].Kind >= KIND_MONK) and (Objects[I].Kind <= KIND_SPY) and (Objects[I].Kind <> KIND_RAM)
-      and (Objects[I].Order = ORDER_WAIT_ATTACK) and (Objects[I].Owner = Side)
-      and (Objects[I].Mode <> MODE_FIGHTING) then
+    if (Objects[I].Kind >= KIND_MONK) and (Objects[I].Kind <= KIND_SPY) and (Objects[I].Kind <> KIND_RAM) and
+      (Objects[I].Order = ORDER_WAIT_ATTACK) and (Objects[I].Owner = Side) and
+      (Objects[I].Mode <> MODE_FIGHTING) then
       if Objects[I].Kind = KIND_MONK then
         Objects[I].Order := ORDER_ATTACK
       else
       begin
-        while (Victim <= Acn) and ((Objects[Victim].Kind <> KIND_PEASANT) or (Objects[Victim].Order <> ORDER_WORK)
-          or (Objects[Victim].Owner = Side)) do
+        while (Victim <= Acn) and ((Objects[Victim].Kind <> KIND_PEASANT) or (Objects[Victim].Order <> ORDER_WORK) or
+          (Objects[Victim].Owner = Side)) do
           Inc(Victim);
 
         if Victim <= Acn then
@@ -1326,9 +1330,9 @@ begin
   MarkUnit(ObjNo);
 end;
 
-{ The player's keys and mouse buttons for one turn, and the steering of the dragon, which a window skips. At cheat
-  level 2, which is what CheatLevel starts with, the cheat keys work; level 0 waits for G, E and M to be held down
-  together, and level 1 for U, D and I. Money is counted in 64ths of a $. }
+{ The player's keys and mouse buttons for one turn, and the steering of the dragon, which some windows and an order to
+  a unit skip. At cheat level 2, which is what CheatLevel starts with, the cheat keys work; level 0 waits for G, E and
+  M to be held down together, and level 1 for U, D and I. }
 { FUNCTION: ISLE 1000:5ddc PlayerInput }
 procedure PlayerInput;
 var
@@ -1337,10 +1341,10 @@ begin
   if CheatLevel = 2 then
   begin
     if TakeKey(SC_TAB) then
-      if Language = 1 then
-        Language := 0
+      if Language = HEBREW then
+        Language := ENGLISH
       else
-        Language := 1;
+        Language := HEBREW;
 
     if TakeKey(SC_W) then
       DebugMode := True;
@@ -1367,7 +1371,7 @@ begin
       if Down[SC_LSHIFT] then
         Settings.Level := 9
       else
-        Players[0].Money := 320000;
+        Players[0].Money := 5000 * DOLLAR;
   end
   else if CheatLevel = 1 then
   begin
@@ -1389,9 +1393,8 @@ begin
     begin
       Inc(Dragons[0].Counter);
 
-      if Dragons[1].Counter = 4 then
-        if Random(Settings.DragonParry) > 0 then
-          Dragons[1].Counter := 10;
+      if (Dragons[1].Counter = 4) and (Random(Settings.DragonParry) > 0) then
+        Dragons[1].Counter := 10;
     end
     else if Dragons[0].State = DRAGON_FLYING then
       if MarkKind = 0 then
@@ -1409,13 +1412,12 @@ begin
   if TakeKey(SC_G) then
     MarkUnitAt(PointerX, PointerY, 0);
 
-  { a ball of fire costs 320 $ }
-  if TakeKey(SC_B) and (Dragons[0].State = DRAGON_FLYING) and (Players[0].Money >= 20480) then
+  if TakeKey(SC_B) and (Dragons[0].State = DRAGON_FLYING) and (Players[0].Money >= FIRE_PRICE) then
   begin
     Dragons[0].State := DRAGON_SPITTING;
     Dragons[0].Counter := 16;
     Dragons[0].Trail[Dragons[0].TrailPos] := 4;
-    Dec(Players[0].Money, 20480);
+    Dec(Players[0].Money, FIRE_PRICE);
     ShowMoney(0);
     Dragons[0].Facing := 0;
   end;
@@ -1454,18 +1456,18 @@ begin
   { commands to the units on command: come to the dragon, hold the position (with Ctrl the key steps the level of
     detail instead), go free, attack }
   if TakeKey(SC_F) then
-    GroupCommand := 6
+    GroupCommand := ORDER_GO
   else if TakeKey(SC_D) then
   begin
     if Down[SC_CTRL] then
       DetailLevel := DetailLevel mod 3 + 1
     else
-      GroupCommand := 4;
+      GroupCommand := ORDER_DEFEND;
   end
   else if TakeKey(SC_S) then
-    GroupCommand := 9
+    GroupCommand := COMMAND_RELEASE
   else if TakeKey(SC_A) then
-    GroupCommand := 3;
+    GroupCommand := ORDER_ATTACK;
 
   SteerDragon;
 end;

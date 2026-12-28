@@ -1,5 +1,5 @@
 unit Vga;
-{ Dragon Isles' graphics unit: segment 1d56. The VGA in 320x240 with 256 colours, unchained ("Mode X"): a byte of
+{ Dragon Isles' graphics unit. The VGA in 320x240 with 256 colours, unchained ("Mode X"): a byte of
   video memory is four pixels, one in each plane. Two pages of $4B00 bytes are shown in turn; behind them, from
   $9600, lie the tiles of the map. The unit draws the map, sprites and rectangles, and sets the palette. }
 {$S+}
@@ -71,9 +71,9 @@ type
   { one 16x16 tile, split by plane }
   TTile = array[0..3, 0..63] of Byte;
 
+{ Sets 320x240 in 256 colours, unchained: from the BIOS mode 13h, by the clock and the CRTC registers. }
 { FUNCTION: ISLE 1d56:0000 vga_InitModeX }
 procedure InitModeX;
-{ Sets 320x240 in 256 colours, unchained: from the BIOS mode 13h, by the clock and the CRTC registers. }
 begin
   asm
       mov ax,$13
@@ -114,9 +114,9 @@ begin
   ShownPageNo := 0;
 end;
 
+{ Goes back to the 80x25 text mode. }
 { FUNCTION: ISLE 1d56:0056 vga_TextMode }
 procedure TextMode;
-{ Goes back to the 80x25 text mode. }
 begin
   asm
       mov ax,3
@@ -124,9 +124,9 @@ begin
   end;
 end;
 
+{ Puts a page on the screen. A page is $4B00 bytes, so the low byte of its address is always 0. }
 { FUNCTION: ISLE 1d56:0067 vga_ShowPage }
 procedure ShowPage(Page: Byte);
-{ Puts a page on the screen. A page is $4B00 bytes, so the low byte of its address is always 0. }
 var
   StartHigh: Byte;
 begin
@@ -143,9 +143,9 @@ begin
   end;
 end;
 
+{ Chooses the page that the drawing routines write to. }
 { FUNCTION: ISLE 1d56:009b vga_SetDrawPage }
 procedure SetDrawPage(Page: Byte);
-{ Chooses the page that the drawing routines write to. }
 var
   StartHigh: Byte;
 begin
@@ -159,16 +159,14 @@ begin
   end;
 end;
 
-{ FUNCTION: ISLE 1d56:00ca vga_SetMapSkip }
-procedure SetMapSkip;
 { The map is stored by columns and the view is 12 tiles high: this is the step from the end of one column of the view
   to the top of the next. }
+{ FUNCTION: ISLE 1d56:00ca vga_SetMapSkip }
+procedure SetMapSkip;
 begin
   MapSkip := MapHeight - 12;
 end;
 
-{ FUNCTION: ISLE 1d56:00df vga_DrawMap }
-procedure DrawMap;
 { Draws the view of the map: 20 tiles wide and 192 lines high, its left edge at ViewX (in half tiles) and its top at
   ViewY (in pixels). The tiles lie in video memory at $9600, 64 bytes each, and are copied through the latches, four
   pixels to a byte.
@@ -176,6 +174,8 @@ procedure DrawMap;
   The copy of a tile is unrolled, and every line of it is padded with NOPs to the same code size (28 bytes, or 14 for
   half a tile), so that a jump to line * size starts in the middle of the tile. The top tile of a column runs down
   from its first visible line; the bottom one runs up from its last visible line. }
+{ FUNCTION: ISLE 1d56:00df vga_DrawMap }
+procedure DrawMap;
 var
   Dest, Cell, TopWhole, TopHalf, BottomWhole, BottomHalf: Word;
   Columns, Tiles: Byte;
@@ -536,9 +536,9 @@ begin
   Port[$3CF] := Port[$3CF] and $FC;
 end;
 
+{ Copies a rectangle to the same place on another page. Col and Width are in bytes, that is, in four pixels. }
 { FUNCTION: ISLE 1d56:09de vga_CopyRect }
 procedure CopyRect(SrcPage, DstPage: Byte; Col, Y: Integer; Width, Height: Byte);
-{ Copies a rectangle to the same place on another page. Col and Width are in bytes, that is, in four pixels. }
 begin
   Port[$3CE] := 5;
   Port[$3CF] := (Port[$3CF] or 1) and $FD;
@@ -591,9 +591,9 @@ begin
   Port[$3CF] := Port[$3CF] and $FC;
 end;
 
+{ Copies a whole page. Page 2 is free video memory, which the map tiles share. }
 { FUNCTION: ISLE 1d56:0a62 vga_CopyPage }
 procedure CopyPage(SrcPage, DstPage: Byte);
-{ Copies a whole page. Page 2 is free video memory, which the map tiles share. }
 begin
   Port[$3CE] := 5;
   Port[$3CF] := (Port[$3CF] or 1) and $FD;
@@ -629,13 +629,13 @@ begin
   Port[$3CF] := Port[$3CF] and $FC;
 end;
 
-{ FUNCTION: ISLE 1d56:0ac1 vga_DrawSpriteClipped }
-procedure DrawSpriteClipped(X, Y: Integer; Width, Height, CutTop, CutBottom, CutLeft, CutRight: Byte;
-  Pixels: Pointer);
 { Draws a sprite without the lines and the pixels that are cut off at its edges. The image is four planes, each of
   Width * Height bytes (Width is in four pixels); colour 0 is transparent. The cuts at the left and the right are in
   pixels, so each plane has its own. Y is the first line that shows. SI runs on from one plane to the next: the later
   passes load the pointer only for its segment. }
+{ FUNCTION: ISLE 1d56:0ac1 vga_DrawSpriteClipped }
+procedure DrawSpriteClipped(X, Y: Integer; Width, Height, CutTop, CutBottom, CutLeft, CutRight: Byte;
+  Pixels: Pointer);
 var
   Shift: Byte;
   Dest, SkipTop, SkipBottom, Left0, Left1, Left2, Left3, Right0, Right1, Right2, Right3: Word;
@@ -911,11 +911,11 @@ begin
   end;
 end;
 
+{ DrawSpriteClipped, mirrored left to right: every line is read backwards, and the planes go to the screen in the
+  opposite order. CutLeft and CutRight are the sides on the screen. }
 { FUNCTION: ISLE 1d56:0d25 vga_DrawSpriteMirrored }
 procedure DrawSpriteMirrored(X, Y: Integer; Width, Height, CutTop, CutBottom, CutLeft, CutRight: Byte;
   Pixels: Pointer);
-{ DrawSpriteClipped, mirrored left to right: every line is read backwards, and the planes go to the screen in the
-  opposite order. CutLeft and CutRight are the sides on the screen. }
 var
   Shift: Byte;
   Dest, SkipTop, SkipBottom, Left0, Left1, Left2, Left3, Right0, Right1, Right2, Right3, RowBytes: Word;
@@ -1212,9 +1212,9 @@ begin
   end;
 end;
 
+{ Draws a whole sprite, which must be inside the page; colour 0 is transparent. }
 { FUNCTION: ISLE 1d56:0fbe vga_DrawSprite }
 procedure DrawSprite(X: Word; Y: Integer; Width, Height: Byte; Pixels: Pointer);
-{ Draws a whole sprite, which must be inside the page; colour 0 is transparent. }
 var
   Shift: Byte;
   Dest: Word;
@@ -1384,9 +1384,9 @@ begin
   end;
 end;
 
+{ DrawSprite, mirrored left to right: every line is written from right to left. }
 { FUNCTION: ISLE 1d56:1124 vga_DrawSpriteFlipped }
 procedure DrawSpriteFlipped(X, Y: Integer; Width, Height: Byte; Pixels: Pointer);
-{ DrawSprite, mirrored left to right: every line is written from right to left. }
 var
   Shift: Byte;
   Dest: Word;
@@ -1582,10 +1582,10 @@ begin
   end;
 end;
 
-{ FUNCTION: ISLE 1d56:12bb vga_FillRect }
-procedure FillRect(X1, Y1, X2, Y2: Integer; Colour: Byte);
 { Fills a rectangle, its edges included: first the bytes that it covers in part, at the left and the right, then the
   whole ones between them. }
+{ FUNCTION: ISLE 1d56:12bb vga_FillRect }
+procedure FillRect(X1, Y1, X2, Y2: Integer; Colour: Byte);
 var
   X, Y: Integer;
   Mask, LeftPart, RightPart: Byte;
@@ -1636,11 +1636,11 @@ begin
   end;
 end;
 
-{ FUNCTION: ISLE 1d56:14f2 vga_DrawRect }
-procedure DrawRect(X1, Y1, X2, Y2: Integer; Colour: Byte);
 { Draws the outline of a rectangle: the left side, the right side, then the top and the bottom between them.
   Original bugs, for a rectangle inside one byte column: the sides are missing, or, when it starts or ends on the edge
   of the column, the top and the bottom are too wide. The game draws none that narrow. }
+{ FUNCTION: ISLE 1d56:14f2 vga_DrawRect }
+procedure DrawRect(X1, Y1, X2, Y2: Integer; Colour: Byte);
 var
   X, Y: Integer;
   Mask, LeftPart, RightPart: Byte;
@@ -1695,9 +1695,9 @@ begin
   end;
 end;
 
+{ Fills the two pages that are shown, 0 and 1. }
 { FUNCTION: ISLE 1d56:17fb vga_ClearPages }
 procedure ClearPages(Colour: Byte);
-{ Fills the two pages that are shown, 0 and 1. }
 var
   I: Word;
 begin
@@ -1707,9 +1707,9 @@ begin
     Mem[$A000:I] := Colour;
 end;
 
+{ Sets one colour of the palette; the parts go from 0 to 63. }
 { FUNCTION: ISLE 1d56:1835 vga_SetColour }
 procedure SetColour(Index, Red, Green, Blue: Byte);
-{ Sets one colour of the palette; the parts go from 0 to 63. }
 begin
   asm
       mov dx,$3C8
@@ -1731,13 +1731,13 @@ end;
 { FUNCTION: ISLE 1d56:185a vga_PutPixel }
 procedure PutPixel(X, Y: Integer; Colour: Byte);
 begin
-  PortW[$3C4] := (1 shl (X mod 4)) shl 8 + 2;
+  PortW[$3C4] := 1 shl (X mod 4) shl 8 + 2;
   Mem[$A000:80 * Y + X div 4 + DrawOfs] := Colour;
 end;
 
+{ Sets the four shades that text is drawn in: colours 12, 2, 4 and 3, from light to dark. }
 { FUNCTION: ISLE 1d56:18b6 vga_SetColourScheme }
 procedure SetColourScheme(Scheme: Byte);
-{ Sets the four shades that text is drawn in: colours 12, 2, 4 and 3, from light to dark. }
 begin
   SetColour(2, ColourSchemes[Scheme, 1, 0], ColourSchemes[Scheme, 1, 1], ColourSchemes[Scheme, 1, 2]);
   SetColour(3, ColourSchemes[Scheme, 3, 0], ColourSchemes[Scheme, 3, 1], ColourSchemes[Scheme, 3, 2]);
@@ -1745,14 +1745,14 @@ begin
   SetColour(12, ColourSchemes[Scheme, 0, 0], ColourSchemes[Scheme, 0, 1], ColourSchemes[Scheme, 0, 2]);
 end;
 
-{ FUNCTION: ISLE 1d56:19ac vga_SetGamePalette }
-procedure SetGamePalette;
 { The palette of the game: a cube of 6 x 6 x 6 colours at 16 to 231, then single colours, some of them in place of
   colours of the cube. }
+{ FUNCTION: ISLE 1d56:19ac vga_SetGamePalette }
+procedure SetGamePalette;
 var
   I, N: Byte;
 begin
-  for I := $10 to $E7 do
+  for I := 16 to 231 do
   begin
     N := I - 16;
     SetColour(I, CubeLevels[N mod 6], CubeLevels[N div 6 mod 6], CubeLevels[N div 36 mod 6]);
@@ -1805,10 +1805,10 @@ begin
   SetColour(11, 0, 35, 0);
 end;
 
-{ FUNCTION: ISLE 1d56:1c5c vga_SetScreenPalette }
-procedure SetScreenPalette;
 { The palette of the title, the intro and the other full screens: two ramps of blue (sky and sea), then small groups
   of shades. }
+{ FUNCTION: ISLE 1d56:1c5c vga_SetScreenPalette }
+procedure SetScreenPalette;
 var
   I: Integer;
 begin
@@ -1862,9 +1862,9 @@ begin
   SetColour($B3, 24, 24, 24);
 end;
 
+{ Puts the 256 bytes of a map tile, plane after plane, into video memory where DrawMap takes them from. }
 { FUNCTION: ISLE 1d56:1f05 vga_LoadTile }
 procedure LoadTile(var Pixels: Byte; TileNo: Byte);
-{ Puts the 256 bytes of a map tile, plane after plane, into video memory where DrawMap takes them from. }
 var
   Plane: Byte;
   I: Integer;
@@ -1874,7 +1874,7 @@ begin
   begin
     Port[$3CE] := 5;
     Port[$3CF] := Port[$3CF] and $FC;
-    PortW[$3C4] := (1 shl Plane) shl 8 + 2;
+    PortW[$3C4] := 1 shl Plane shl 8 + 2;
 
     for I := 0 to 63 do
       Mem[$A000:$9600 + TileNo * 64 + I] := Tile[Plane, I];

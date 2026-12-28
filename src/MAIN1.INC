@@ -1,6 +1,6 @@
-{ MAIN1.INC: the main program's routines from 1000:0000 to 1000:2d85, in address order (included by ISLE.PAS):
-  setting up an island, creating objects, sound requests, buttons and other parts of the screens, the report and the
-  island map, looking objects up, and the step of a walking object. }
+{ Included in ISLE.PAS, the first part of the main program: setting up an island, creating objects, sound requests,
+  buttons and other parts of the screens, the report and the island map, looking objects up, and the step of a walking
+  object. }
 
 type
   TCaption = string[42];
@@ -9,17 +9,22 @@ type
   TImageTable = array[0..1007] of TImage;
 
 const
-  { the pictures 118 to 295, the units and all that comes with them, exist once for each side }
-  FIRST_SIDE_PICTURE = 118;
-  SIDE_PICTURES = 178;
+  { places in Images }
+  POINTER_IMAGES = 0;     { the first pointer }
+  FLAG_IMAGES = 17;       { a flag of each colour }
+  STATUE_IMAGE = 80;
+  HOME_IMAGE = 85;        { the peasants' home, and what it looks like at level 1 and 2 }
+  HOME_IMAGE_1 = 34;
+  HOME_IMAGE_2 = 89;
+  FOUNTAIN_IMAGE = 287;
 
-  POINTER_IMAGES = 0;   { the first pointer in Images }
+  NOBODY = 5;             { owner of a fountain that is not claimed yet }
 
-procedure NewUnit(X, Y, FirstPicture: Integer; Kind: ShortInt; Order, Owner: Byte); forward;
+procedure NewUnit(X, Y, FirstImage: Integer; Kind: ShortInt; Order, Owner: Byte); forward;
 procedure TestSetup; forward;
 procedure NewShip(X, Y, Owner: Integer); forward;
-procedure CenterViewOn(ObjNo: Integer); forward;
-procedure NewFountain(Kind, PictureCopy: Byte); forward;
+procedure CentreViewOn(ObjNo: Integer); forward;
+procedure NewFountain(Kind, ImageCopy: Byte); forward;
 
 { Sends the enemy's dragon home. On the first island, and in debug mode, it is put far off the map instead. }
 { FUNCTION: ISLE 1000:0000 SetTargetToHome }
@@ -89,12 +94,11 @@ begin
   FillChar(Plan, SizeOf(Plan), 0);
   FillChar(Dragons, SizeOf(Dragons), 0);
 
-  { money is counted in 64ths of a dollar, and time in turns, 64 to a year }
-  Players[1].Money := 500 * 64;
-  Plan.NextAttack := 35 * 64;
-  Plan.PoorUntil := 30 * 64;
+  Players[1].Money := 500 * DOLLAR;
+  Plan.NextAttack := 35 * YEAR;
+  Plan.PoorUntil := 30 * YEAR;
   Plan.Spare1 := 0;
-  Plan.Spare2 := 10 * 64;
+  Plan.Spare2 := 10 * YEAR;
 
   Settings.Level := Island;
 
@@ -170,18 +174,18 @@ begin
       Acn := 0;
 
     TestSetup;
-    Sides[0].GrowLimit := 640;
-    Sides[1].GrowLimit := 640;
+    Sides[0].GrowLimit := 10 * YEAR;
+    Sides[1].GrowLimit := 10 * YEAR;
 
     if Mode <> 2 then
       NewPeasants(X, Y, 1, 3);
 
-    Players[1].Money := 25000 * 64;
+    Players[1].Money := 25000 * DOLLAR;
     Sides[1].HomeX := X;
     Sides[1].HomeY := Y;
     Sides[0].HomeX := X;
     Sides[0].HomeY := Y;
-    CenterViewOn(Gac - 1);
+    CentreViewOn(Gac - 1);
     Settings.Level := 9;
   end
   else
@@ -196,15 +200,15 @@ begin
           Plan.Favourites[2] := KIND_SWORDSMEN;
           Plan.Favourites[3] := KIND_SWORDSMEN;
           NewShip(0, 540, 0);
-          CenterViewOn(Gac);
-          Players[0].Money := 40 * 64;
+          CentreViewOn(Gac);
+          Players[0].Money := 40 * DOLLAR;
         end;
 
       2:
         begin
-          Players[0].Money := 240 * 64;
+          Players[0].Money := 240 * DOLLAR;
           NewShip(0, 400, 0);
-          CenterViewOn(Gac);
+          CentreViewOn(Gac);
           Plan.Favourites[0] := KIND_CAVALRY;
           Plan.Favourites[1] := KIND_SWORDSMEN;
           Plan.Favourites[2] := KIND_CAVALRY;
@@ -213,51 +217,51 @@ begin
 
       3:
         begin
-          Players[0].Money := 300 * 64;
+          Players[0].Money := 300 * DOLLAR;
           Plan.Favourites[0] := KIND_CAVALRY;
           Plan.Favourites[1] := KIND_SWORDSMEN;
           Plan.Favourites[2] := KIND_CAVALRY;
           Plan.Favourites[3] := KIND_SPY;
           NewShip(0, 380, 0);
-          CenterViewOn(Gac);
+          CentreViewOn(Gac);
           NewShip(20, 420, 0);
         end;
 
       4:
         begin
-          Players[0].Money := 340 * 64;
+          Players[0].Money := 340 * DOLLAR;
           Plan.Favourites[0] := KIND_CAVALRY;
           Plan.Favourites[1] := KIND_SPY;
           Plan.Favourites[2] := KIND_MONK;
           Plan.Favourites[3] := KIND_ELEPHANT;
           NewShip(0, 780, 0);
-          CenterViewOn(Gac);
+          CentreViewOn(Gac);
           NewShip(20, 800, 0);
         end;
 
       5:
         begin
-          Plan.Spare2 := 5 * 64;
-          Players[0].Money := 400 * 64;
+          Plan.Spare2 := 5 * YEAR;
+          Players[0].Money := 400 * DOLLAR;
           Plan.Favourites[0] := KIND_CAVALRY;
           Plan.Favourites[1] := KIND_SPY;
           Plan.Favourites[2] := KIND_ELEPHANT;
           Plan.Favourites[3] := KIND_NINJA;
           NewShip(20, 800, 0);
-          CenterViewOn(Gac);
+          CentreViewOn(Gac);
           NewShip(0, 820, 0);
           NewFountain(KIND_OIL, 3);
         end;
 
       6:
         begin
-          Players[0].Money := 400 * 64;
+          Players[0].Money := 400 * DOLLAR;
           Plan.Favourites[0] := KIND_ELEPHANT;
           Plan.Favourites[1] := KIND_NINJA;
           Plan.Favourites[2] := KIND_CAVALRY;
           Plan.Favourites[3] := KIND_MONK;
           NewShip(20, 720, 0);
-          CenterViewOn(Gac);
+          CentreViewOn(Gac);
           NewShip(0, 740, 0);
           NewShip(8, 600, 0);
           NewFountain(KIND_OIL, 3);
@@ -266,7 +270,7 @@ begin
 
       7:
         begin
-          Players[0].Money := 400 * 64;
+          Players[0].Money := 400 * DOLLAR;
           Plan.Favourites[0] := KIND_ELEPHANT;
           Plan.Favourites[1] := KIND_NINJA;
           Plan.Favourites[2] := KIND_CAVALRY;
@@ -274,7 +278,7 @@ begin
           NewShip(8, 380, 0);
           NewShip(20, 450, 0);
           NewShip(0, 420, 0);
-          CenterViewOn(Gac);
+          CentreViewOn(Gac);
           NewFountain(KIND_OIL, 3);
           NewFountain(KIND_OIL, 3);
           NewFountain(KIND_HEALING, 0);
@@ -282,14 +286,14 @@ begin
 
       8:
         begin
-          Players[0].Money := 450 * 64;
+          Players[0].Money := 450 * DOLLAR;
           Plan.Favourites[0] := KIND_ELEPHANT;
           Plan.Favourites[1] := KIND_NINJA;
           Plan.Favourites[2] := KIND_CAVALRY;
           Plan.Favourites[3] := KIND_RAM;
           NewShip(4, 500, 0);
           NewShip(20, 520, 0);
-          CenterViewOn(Gac);
+          CentreViewOn(Gac);
           NewShip(4, 540, 0);
           NewFountain(KIND_OIL, 3);
           NewFountain(KIND_OIL, 3);
@@ -299,13 +303,13 @@ begin
 
       9:
         begin
-          Players[0].Money := 500 * 64;
+          Players[0].Money := 500 * DOLLAR;
           Plan.Favourites[0] := KIND_ELEPHANT;
           Plan.Favourites[1] := KIND_NINJA;
           Plan.Favourites[2] := KIND_CAVALRY;
           Plan.Favourites[3] := KIND_NINJA;
           NewShip(0, 200, 0);
-          CenterViewOn(Gac);
+          CentreViewOn(Gac);
           NewFountain(KIND_OIL, 3);
           NewFountain(KIND_OIL, 3);
           NewFountain(KIND_OIL, 3);
@@ -318,7 +322,7 @@ begin
 
   Players[1].Colour := Settings.PeopleFlag[EnemyPeople];
   ColourSide(1, Players[1].Colour);
-  ColourDragon(1, $7C, $58, $34, $B1, $86, Players[1].Colour);
+  ColourDragon(1, 124, 88, 52, 177, 134, Players[1].Colour);
 
   ResetDragon(1);
   ResetDragon(0);
@@ -336,19 +340,19 @@ end;
 
 { Fills in an object. A picture that each side has its own copy of is moved on to the owner's copy. }
 { FUNCTION: ISLE 1000:06d2 InitObject }
-procedure InitObject(ObjNo, X, Y, FirstPicture: Integer; Kind, Order: Byte; IsBuilding: Boolean;
+procedure InitObject(ObjNo, X, Y, FirstImage: Integer; Kind, Order: Byte; IsBuilding: Boolean;
   Owner, Hp, Strength: Integer);
 var
-  Obj: ^TObject;
+  Obj: PObject;
 begin
   Obj := @Objects[ObjNo];
   Obj^.X := X;
   Obj^.Y := Y;
-  Obj^.Ii := FirstPicture;
+  Obj^.Ii := FirstImage;
   Obj^.Ci := 0;
 
-  if Obj^.Ii >= FIRST_SIDE_PICTURE then
-    Obj^.Ii := SIDE_PICTURES * Owner + Obj^.Ii;
+  if Obj^.Ii >= FIRST_SIDE_IMAGE then
+    Obj^.Ii := Obj^.Ii + SIDE_IMAGES * Owner;
 
   Obj^.Kind := Kind;
   Obj^.Mode := MODE_BUZZER;
@@ -366,7 +370,7 @@ end;
 { Creates an object in the first free slot of the table, or in a new one, and leaves its number in Gac. The program
   ends if all 500 are in use. }
 { FUNCTION: ISLE 1000:07bf NewObject }
-procedure NewObject(X, Y, FirstPicture: Integer; Kind, Order: Byte; IsBuilding: Boolean;
+procedure NewObject(X, Y, FirstImage: Integer; Kind, Order: Byte; IsBuilding: Boolean;
   Owner, Hp, Strength: Integer);
 var
   I: Integer;
@@ -383,20 +387,20 @@ begin
       { logical 'טעות' }
       Quit('Error #3 '#$9A#$85#$92#$88, False);
 
-  InitObject(I, X, Y, FirstPicture, Kind, Order, IsBuilding, Owner, Hp, Strength);
+  InitObject(I, X, Y, FirstImage, Kind, Order, IsBuilding, Owner, Hp, Strength);
   Objects[I].InitDamage := Hp;
   Gac := I;
 end;
 
-{ Creates a unit and counts it for its owner. A peasant can work in the fields for 640 turns. }
+{ Creates a unit and counts it for its owner. A peasant can work in the fields for ten years. }
 { FUNCTION: ISLE 1000:0852 NewUnit }
-procedure NewUnit(X, Y, FirstPicture: Integer; Kind: ShortInt; Order, Owner: Byte);
+procedure NewUnit(X, Y, FirstImage: Integer; Kind: ShortInt; Order, Owner: Byte);
 begin
-  NewObject(X, Y, FirstPicture, Kind, Order, False, Owner, HitPointsOf[Kind], StrengthOf[0, Kind]);
+  NewObject(X, Y, FirstImage, Kind, Order, False, Owner, HitPointsOf[Kind], StrengthOf[0, Kind]);
   Inc(Sides[Owner].Count[Kind]);
 
   if Kind = KIND_PEASANT then
-    Objects[Gac].WorkLeft := 640;
+    Objects[Gac].WorkLeft := 10 * YEAR;
 
   Objects[Gac].Mode := MODE_READY;
 end;
@@ -424,14 +428,14 @@ begin
       case Players[Owner].Level of
         1:
           begin
-            Ii := 34;
+            Ii := HOME_IMAGE_1;
             Hp := HitPointsOf[KIND_HOME] * 2;
             InitDamage := Hp;
           end;
 
         2:
           begin
-            Ii := 89;
+            Ii := HOME_IMAGE_2;
             Hp := HitPointsOf[KIND_HOME] * 3;
             InitDamage := Hp;
           end;
@@ -478,8 +482,7 @@ procedure WaitKeyOrClick;
 begin
   Flush;
 
-  while True do
-  begin
+  repeat
     if KeyWaiting then
     begin
       ReadKey;
@@ -493,7 +496,7 @@ begin
 
       Exit;
     end;
-  end;
+  until False;
 end;
 
 { How many fighting units a side has: all but its peasants and monks. }
@@ -613,8 +616,8 @@ end;
 
 { Moves the player's dragon to an object and centres the view on it, as far as the edges of the map allow. ViewX
   counts 8 pixels, ViewY one. }
-{ FUNCTION: ISLE 1000:0d98 CenterViewOn }
-procedure CenterViewOn(ObjNo: Integer);
+{ FUNCTION: ISLE 1000:0d98 CentreViewOn }
+procedure CentreViewOn(ObjNo: Integer);
 begin
   Dragons[0].X := Objects[ObjNo].X;
   Dragons[0].Y := Objects[ObjNo].Y;
@@ -630,14 +633,14 @@ begin
   if ViewX + 40 > MapWidth * 2 then
     ViewX := MapWidth * 2 - 40;
 
-  if MapHeight * 16 - 192 < ViewY then
+  if ViewY > MapHeight * 16 - 192 then
     ViewY := MapHeight * 16 - 192;
 end;
 
-{ Turns an object into an unclaimed fountain at a random fertile place, away from the edges of the map. PictureCopy
+{ Turns an object into an unclaimed fountain at a random fertile place, away from the edges of the map. ImageCopy
   chooses the copy of its picture, by standing in for the owner. }
 { FUNCTION: ISLE 1000:0e3f MoveFountain }
-procedure MoveFountain(ObjNo: Integer; FountainKind, PictureCopy: Byte);
+procedure MoveFountain(ObjNo: Integer; Kind, ImageCopy: Byte);
 var
   X, Y: Integer;
 begin
@@ -648,16 +651,16 @@ begin
 
   X := X * 16 + Random(4) * 4;
   Y := Y * 16 + 12;
-  InitObject(ObjNo, X, Y, 287, KIND_UNCLAIMED, ORDER_NONE, True, PictureCopy, 15, 0);
+  InitObject(ObjNo, X, Y, FOUNTAIN_IMAGE, KIND_UNCLAIMED, ORDER_NONE, True, ImageCopy, 15, 0);
   Objects[ObjNo].InitDamage := Objects[ObjNo].Hp;
-  Objects[ObjNo].Owner := 5;
-  Objects[ObjNo].RealKind := FountainKind;
-  Objects[ObjNo].PostX := PictureCopy;
+  Objects[ObjNo].Owner := NOBODY;
+  Objects[ObjNo].RealKind := Kind;
+  Objects[ObjNo].PostX := ImageCopy;
 end;
 
 { The same with a new object. }
 { FUNCTION: ISLE 1000:0f34 NewFountain }
-procedure NewFountain(Kind, PictureCopy: Byte);
+procedure NewFountain(Kind, ImageCopy: Byte);
 var
   X, Y: Integer;
 begin
@@ -668,11 +671,11 @@ begin
 
   X := X * 16 + Random(4) * 4;
   Y := Y * 16 + 12;
-  NewObject(X, Y, 287, KIND_UNCLAIMED, ORDER_NONE, True, PictureCopy, 15, 0);
+  NewObject(X, Y, FOUNTAIN_IMAGE, KIND_UNCLAIMED, ORDER_NONE, True, ImageCopy, 15, 0);
   Objects[Gac].InitDamage := Objects[Gac].Hp;
-  Objects[Gac].Owner := 5;
+  Objects[Gac].Owner := NOBODY;
   Objects[Gac].RealKind := Kind;
-  Objects[Gac].PostX := PictureCopy;
+  Objects[Gac].PostX := ImageCopy;
 end;
 
 { Adds copies of the images First to Last to a table, each set right after the one before, to be recoloured. }
@@ -728,20 +731,20 @@ begin
   end;
 end;
 
-{ Draws a picture in a box. The home is drawn as the player's level has it. }
+{ Draws a picture in a box. The home is drawn as the player's level has it, and the statue by its fifth picture. }
 { FUNCTION: ISLE 1000:127f DrawPortrait }
 procedure DrawPortrait(X, Y, ImageNo, Player: Integer);
 begin
   DrawRoundBox(X, Y, 35, 34);
 
-  if ImageNo = 80 then
+  if ImageNo = STATUE_IMAGE then
     ImageNo := ImageNo + 4;
 
-  if ImageNo = 85 then
+  if ImageNo = HOME_IMAGE then
     if Players[Player].Level = 1 then
-      ImageNo := 34
+      ImageNo := HOME_IMAGE_1
     else if Players[Player].Level = 2 then
-      ImageNo := 89;
+      ImageNo := HOME_IMAGE_2;
 
   DrawCentredImage(X + 17, Y + 16, ImageNo);
 end;
@@ -776,14 +779,14 @@ begin
   DrawButton(X, Y, X + 70, Y + 32, Style, Key);
   ImageNo := UnitPic[Kind];
 
-  if ImageNo = 80 then
+  if ImageNo = STATUE_IMAGE then
     ImageNo := ImageNo + 4;
 
-  if ImageNo = 85 then
+  if ImageNo = HOME_IMAGE then
     if Players[0].Level = 1 then
-      ImageNo := 34
+      ImageNo := HOME_IMAGE_1
     else if Players[0].Level = 2 then
-      ImageNo := 89;
+      ImageNo := HOME_IMAGE_2;
 
   DrawCentredImage(X + 18, Y + 16, ImageNo);
   Str(Price[Kind]:3, PriceText);
@@ -794,8 +797,8 @@ end;
 { FUNCTION: ISLE 1000:147b DrawTextButton }
 procedure DrawTextButton(X, Y, Style: Integer; Key: Byte; Text: string);
 begin
-  DrawButton(X, Y, Length(Text) * 8 + X + 5, Y + 8 + 3, Style, Key);
-  DrawTextAligned(Length(Text) * 8 div 2 + X + 3, Y + 2, Text, 1);
+  DrawButton(X, Y, X + Length(Text) * 8 + 5, Y + 8 + 3, Style, Key);
+  DrawTextAligned(X + Length(Text) * 8 div 2 + 3, Y + 2, Text, 1);
 end;
 
 { Draws a button of a given width, with its text in the middle. }
@@ -803,7 +806,7 @@ end;
 procedure DrawWideButton(X, Y, Width, Style: Integer; Key: Byte; Text: string);
 begin
   DrawButton(X, Y, X + Width + 5, Y + 8 + 3, Style, Key);
-  DrawTextAligned(Width div 2 + X + 3, Y + 2, Text, 1);
+  DrawTextAligned(X + Width div 2 + 3, Y + 2, Text, 1);
 end;
 
 { Draws a bar filled in proportion to Value, which may be at most MaxValue. }
@@ -841,7 +844,7 @@ end;
 function NearStatue(X, Y, Owner: Integer): Byte;
 var
   I: Integer;
-  Obj: ^TObject;
+  Obj: PObject;
 begin
   I := 1;
   Obj := @Objects[1];
@@ -872,16 +875,16 @@ begin
 
   LineWidth := 94;
 
-  if Language = 1 then
+  if Language = HEBREW then
   begin
     DrawTextAligned(X, Y + 2, SideNames[NameNo], 0);
-    DrawImage(X + 94 + 2, Y, Images[Players[Player].Colour + 17]);
+    DrawImage(X + 94 + 2, Y, Images[Players[Player].Colour + FLAG_IMAGES]);
     DrawTextAligned(X, Y + 12, Text, 0);
   end
   else
   begin
     DrawTextAligned(X + 38, Y + 2, SideNames[NameNo], 0);
-    DrawImage(X, Y, Images[Players[Player].Colour + 17]);
+    DrawImage(X, Y, Images[Players[Player].Colour + FLAG_IMAGES]);
     DrawTextAligned(X + 38, Y + 12, Text, 0);
   end;
 end;
@@ -905,8 +908,7 @@ begin
     for I := 1 to Acn do
       if Objects[I].Owner = Player then
         case Objects[I].Kind of
-          KIND_OIL:
-            Inc(OilCount);
+          KIND_OIL: Inc(OilCount);
         end;
 
     Str(ArmySize(Player):3, Text1);
@@ -914,7 +916,7 @@ begin
     Str(Count[KIND_MONK]:3, Text3);
     Str(Count[KIND_HOME] * 4:3, Text4);
 
-    if Language = 1 then
+    if Language = HEBREW then
     begin
       LineWidth := 134;
       { logical 'צבא      : ' }
@@ -938,7 +940,7 @@ begin
     Str(MillBonus:4, Text2);
     Str(OilCount * 4:4, Text3);
 
-    if Language = 1 then
+    if Language = HEBREW then
     begin
       LineWidth := 0;
       { logical 'הכנסות והוצאות שנתיות ' }
@@ -963,7 +965,7 @@ begin
     Str(Spending:4, Text2);
     Str(Income - Spending:4, Text3);
 
-    if Language = 1 then
+    if Language = HEBREW then
     begin
       { logical 'סה"כ הכנסות : $' }
       DrawTextAligned(190, 118, Text1 + '$ : '#$9A#$85#$91#$90#$8B#$84' '#$8B'"'#$84#$91, 0);
@@ -1034,13 +1036,13 @@ begin
   Homes := Sides[1].Count[KIND_HOME] + Sides[0].Count[KIND_HOME];
   Str(100 * Sides[1].Count[KIND_HOME] div Homes:3, Text1);
   DrawText(186, 98, Text1 + '%');
-  DrawImage(224, 94, Images[Players[1].Colour + 17]);
+  DrawImage(224, 94, Images[Players[1].Colour + FLAG_IMAGES]);
 
   if Sides[0].Count[KIND_HOME] > 0 then
   begin
     Str(100 * Sides[0].Count[KIND_HOME] div Homes:3, Text1);
     DrawText(186, 114, Text1 + '%');
-    DrawImage(224, 110, Images[Players[0].Colour + 17]);
+    DrawImage(224, 110, Images[Players[0].Colour + FLAG_IMAGES]);
   end;
 
   N := 186;
@@ -1052,12 +1054,12 @@ begin
       Inc(N, 16);
     end;
 
-  Str(Size:0, Text1);
-  Str(Fertile:0, Text2);
-  Str(FreeCells:0, Text3);
+  Str(Size, Text1);
+  Str(Fertile, Text2);
+  Str(FreeCells, Text3);
   DrawPanel(170, 32, 124, 16);
 
-  if Language = 0 then
+  if Language = ENGLISH then
   begin
     DrawText(178, 36, IslandNames[Island]);
     DrawText(178, 50, 'Size    :' + Text1);
@@ -1138,7 +1140,7 @@ var
   Coin, LastCoin, Pile, Left: Integer;
   MoneyText: string[6];
 begin
-  MoneyShown := Players[Player].Money div 64;
+  MoneyShown := Players[Player].Money div DOLLAR;
   Str(MoneyShown:4, MoneyText);
 
   for Pass := 0 to 1 do
@@ -1293,57 +1295,57 @@ begin
     Exit;
 
   asm
-    xor   ax,ax
-    mov   InRange,ax
-    mov   Nearest,0
-    mov   Touching,ax
-    mov   NearestDist,10000
-    mov   ax,TYPE TObject
-    mov   bx,ObjNo
-    mul   bx
-    add   ax,OFFSET Objects
-    mov   si,ax
-    mov   bx,[si].TObject.X
-    mov   X,bx
-    mov   bx,[si].TObject.Y
-    mov   Y,bx
-    mov   bl,[si].TObject.Owner
-    mov   dl,bl
-    mov   cx,Acn
-    mov   si,OFFSET Objects + TYPE TObject
-  @Next:
-    mov   al,[si].TObject.Owner
-    cmp   al,dl
-    je    @Skip
-    mov   al,[si].TObject.Kind
-    cmp   al,KIND_PEASANT
-    jb    @Skip
-    mov   al,[si].TObject.Order
-    cmp   al,ORDER_TRAIN
-    je    @Skip
-    mov   ax,[si].TObject.X
-    sub   ax,X
-    jns   @DxDone
-    neg   ax
-  @DxDone:
-    mov   bx,ax
-    mov   ax,[si].TObject.Y
-    sub   ax,Y
-    jns   @DyDone
-    neg   ax
-  @DyDone:
-    shl   ax,1
-    cmp   ax,bx
-    jge   @Compare
-    mov   ax,bx
-  @Compare:
-    cmp   ax,NearestDist
-    jge   @Skip
-    mov   NearestDist,ax
-    mov   Nearest,cx
-  @Skip:
-    add   si,TYPE TObject
-    loop  @Next
+      xor ax,ax
+      mov InRange,ax
+      mov Nearest,0
+      mov Touching,ax
+      mov NearestDist,10000
+      mov ax,type TObject
+      mov bx,ObjNo
+      mul bx
+      add ax,offset Objects
+      mov si,ax
+      mov bx,[si].TObject.X
+      mov X,bx
+      mov bx,[si].TObject.Y
+      mov Y,bx
+      mov bl,[si].TObject.Owner
+      mov dl,bl
+      mov cx,Acn
+      mov si,offset Objects + type TObject
+    @Next:
+      mov al,[si].TObject.Owner
+      cmp al,dl
+      je @Skip
+      mov al,[si].TObject.Kind
+      cmp al,KIND_PEASANT
+      jb @Skip
+      mov al,[si].TObject.Order
+      cmp al,ORDER_TRAIN
+      je @Skip
+      mov ax,[si].TObject.X
+      sub ax,X
+      jns @DxDone
+      neg ax
+    @DxDone:
+      mov bx,ax
+      mov ax,[si].TObject.Y
+      sub ax,Y
+      jns @DyDone
+      neg ax
+    @DyDone:
+      shl ax,1
+      cmp ax,bx
+      jge @Compare
+      mov ax,bx
+    @Compare:
+      cmp ax,NearestDist
+      jge @Skip
+      mov NearestDist,ax
+      mov Nearest,cx
+    @Skip:
+      add si,type TObject
+      loop @Next
   end;
 
   { the loop counts down }
@@ -1369,57 +1371,57 @@ begin
     Exit;
 
   asm
-    xor   ax,ax
-    mov   InRange,ax
-    mov   Nearest,0
-    mov   Touching,ax
-    mov   NearestDist,10000
-    mov   ax,TYPE TObject
-    mov   bx,ObjNo
-    mul   bx
-    add   ax,OFFSET Objects
-    mov   si,ax
-    mov   bx,[si].TObject.X
-    mov   X,bx
-    mov   bx,[si].TObject.Y
-    mov   Y,bx
-    mov   bl,[si].TObject.Owner
-    mov   dl,bl
-    mov   cx,Acn
-    mov   si,OFFSET Objects + TYPE TObject
-  @Next:
-    mov   al,[si].TObject.Owner
-    cmp   al,dl
-    je    @Skip
-    mov   al,[si].TObject.Kind
-    cmp   al,KIND_PEASANT
-    je    @Found
-    cmp   al,KIND_HOME
-    jne   @Skip
-  @Found:
-    mov   ax,[si].TObject.X
-    sub   ax,X
-    jns   @DxDone
-    neg   ax
-  @DxDone:
-    mov   bx,ax
-    mov   ax,[si].TObject.Y
-    sub   ax,Y
-    jns   @DyDone
-    neg   ax
-  @DyDone:
-    shl   ax,1
-    cmp   ax,bx
-    jge   @Compare
-    mov   ax,bx
-  @Compare:
-    cmp   ax,NearestDist
-    jge   @Skip
-    mov   NearestDist,ax
-    mov   Nearest,cx
-  @Skip:
-    add   si,TYPE TObject
-    loop  @Next
+      xor ax,ax
+      mov InRange,ax
+      mov Nearest,0
+      mov Touching,ax
+      mov NearestDist,10000
+      mov ax,type TObject
+      mov bx,ObjNo
+      mul bx
+      add ax,offset Objects
+      mov si,ax
+      mov bx,[si].TObject.X
+      mov X,bx
+      mov bx,[si].TObject.Y
+      mov Y,bx
+      mov bl,[si].TObject.Owner
+      mov dl,bl
+      mov cx,Acn
+      mov si,offset Objects + type TObject
+    @Next:
+      mov al,[si].TObject.Owner
+      cmp al,dl
+      je @Skip
+      mov al,[si].TObject.Kind
+      cmp al,KIND_PEASANT
+      je @Found
+      cmp al,KIND_HOME
+      jne @Skip
+    @Found:
+      mov ax,[si].TObject.X
+      sub ax,X
+      jns @DxDone
+      neg ax
+    @DxDone:
+      mov bx,ax
+      mov ax,[si].TObject.Y
+      sub ax,Y
+      jns @DyDone
+      neg ax
+    @DyDone:
+      shl ax,1
+      cmp ax,bx
+      jge @Compare
+      mov ax,bx
+    @Compare:
+      cmp ax,NearestDist
+      jge @Skip
+      mov NearestDist,ax
+      mov Nearest,cx
+    @Skip:
+      add si,type TObject
+      loop @Next
   end;
 
   if Nearest > 0 then
@@ -1437,56 +1439,56 @@ begin
     Exit;
 
   asm
-    xor   ax,ax
-    mov   InRange,ax
-    mov   Nearest,0
-    mov   Touching,ax
-    mov   NearestDist,10000
-    mov   ax,TYPE TObject
-    mov   bx,ObjNo
-    mul   bx
-    add   ax,OFFSET Objects
-    mov   si,ax
-    mov   bx,[si].TObject.X
-    mov   X,bx
-    mov   bx,[si].TObject.Y
-    mov   Y,bx
-    mov   bl,[si].TObject.Owner
-    mov   dl,bl
-    mov   cx,Acn
-    mov   si,OFFSET Objects + TYPE TObject
-  @Next:
-    mov   al,[si].TObject.Owner
-    cmp   al,dl
-    je    @Skip
-    mov   al,[si].TObject.Kind
-    cmp   al,KIND_PEASANT
-    jb    @Skip
-    cmp   al,KIND_SPY
-    ja    @Skip
-    mov   ax,[si].TObject.X
-    sub   ax,X
-    jns   @DxDone
-    neg   ax
-  @DxDone:
-    mov   bx,ax
-    mov   ax,[si].TObject.Y
-    sub   ax,Y
-    jns   @DyDone
-    neg   ax
-  @DyDone:
-    shl   ax,1
-    cmp   ax,bx
-    jge   @Compare
-    mov   ax,bx
-  @Compare:
-    cmp   ax,NearestDist
-    jge   @Skip
-    mov   NearestDist,ax
-    mov   Nearest,cx
-  @Skip:
-    add   si,TYPE TObject
-    loop  @Next
+      xor ax,ax
+      mov InRange,ax
+      mov Nearest,0
+      mov Touching,ax
+      mov NearestDist,10000
+      mov ax,type TObject
+      mov bx,ObjNo
+      mul bx
+      add ax,offset Objects
+      mov si,ax
+      mov bx,[si].TObject.X
+      mov X,bx
+      mov bx,[si].TObject.Y
+      mov Y,bx
+      mov bl,[si].TObject.Owner
+      mov dl,bl
+      mov cx,Acn
+      mov si,offset Objects + type TObject
+    @Next:
+      mov al,[si].TObject.Owner
+      cmp al,dl
+      je @Skip
+      mov al,[si].TObject.Kind
+      cmp al,KIND_PEASANT
+      jb @Skip
+      cmp al,KIND_SPY
+      ja @Skip
+      mov ax,[si].TObject.X
+      sub ax,X
+      jns @DxDone
+      neg ax
+    @DxDone:
+      mov bx,ax
+      mov ax,[si].TObject.Y
+      sub ax,Y
+      jns @DyDone
+      neg ax
+    @DyDone:
+      shl ax,1
+      cmp ax,bx
+      jge @Compare
+      mov ax,bx
+    @Compare:
+      cmp ax,NearestDist
+      jge @Skip
+      mov NearestDist,ax
+      mov Nearest,cx
+    @Skip:
+      add si,type TObject
+      loop @Next
   end;
 
   if Nearest > 0 then
@@ -1508,25 +1510,25 @@ end;
 procedure StepObject(ObjNo, SpeedX, SpeedY: Integer);
 var
   Unused1, NewX, NewY, DirX, DirY, Tries, Unused2: Integer;
-  Obj: ^TObject;
+  Obj: PObject;
 
-  { Turns a step by 90 degrees: to the left if Dir is 1, else to the right. }
+  { Turns a step by 90 degrees: to the left if Direction is 1, else to the right. }
   { FUNCTION: ISLE 1000:2d29 TurnStep }
-  procedure TurnStep(var A, B: Integer; Dir: Integer);
+  procedure TurnStep(var X, Y: Integer; Direction: Integer);
   var
-    T: Integer;
+    OldY: Integer;
   begin
-    if Dir = 1 then
+    if Direction = 1 then
     begin
-      T := B;
-      B := -A;
-      A := T;
+      OldY := Y;
+      Y := -X;
+      X := OldY;
     end
     else
     begin
-      T := B;
-      B := A;
-      A := -T;
+      OldY := Y;
+      Y := X;
+      X := -OldY;
     end;
   end;
 

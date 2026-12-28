@@ -1,7 +1,7 @@
 unit Engine;
-{ Dragon Isles' engine unit: segment 1f50. It holds the state that the whole game shares (the map, the objects, the
-  two sides, the dragons) and the tables of kinds and orders; it loads and draws images, tiles, islands and text;
-  and it starts and ends the program.
+{ Dragon Isles' engine unit. It holds the state that the whole game shares (the map, the objects, the two sides, the
+  dragons) and the tables of kinds and orders; it loads and draws images, tiles, islands and text; and it starts and
+  ends the program.
 
   Hebrew is stored in visual order, last letter first, in the CP862 character set; the comments give it in reading
   order. }
@@ -30,8 +30,8 @@ type
     Dx: Integer;
     Dy: Integer;
     Mode: Byte;
-    Ii: Integer;
-    Ci: Integer;
+    Ii: Integer;  { the first of its images }
+    Ci: Integer;  { the one on display, counted from Ii }
     IsBuilding: Boolean;
     Facing: ShortInt;
     InitDamage: Integer;
@@ -69,7 +69,7 @@ type
     GrowLimit: Integer;
     HomeX: Integer;
     HomeY: Integer;
-    Count: array[$12..$24] of Integer;  { how many it has of each kind }
+    Count: array[18..36] of Integer;  { how many it has of each kind, KIND_PEASANT to KIND_WIND_MILL }
   end;
 
   TPlan = record
@@ -128,6 +128,9 @@ type
   end;
 
 const
+  SIDE_IMAGES = 178;        { images of the units and buildings of one side }
+  FIRST_SIDE_IMAGE = 118;   { of side 0; then come side 1, the highlighted images and the templates }
+
   { what an object is (TObject.Kind); 27..40 are buildings }
   KIND_GONE = 0; KIND_HIDDEN = 2; KIND_UNCLAIMED = 3; KIND_FREE = 4; KIND_RUBBLE = 5; KIND_DYING = 6;
   KIND_MOVING = 7; KIND_PARTICLE = 8; KIND_MISSILE = 9; KIND_FIRE_BALL = 10; KIND_TIMED = 11; KIND_BLAST = 13;
@@ -150,46 +153,53 @@ const
   DRAGON_RISING = 0; DRAGON_FLYING = 1; DRAGON_BEATEN = 2; DRAGON_RESTING = 3; DRAGON_THROWN = 4;
   DRAGON_FIGHTING = 5; DRAGON_SPITTING = 6; DRAGON_WON = 7;
 
+  { the light, the middle and the dark shade of each player colour }
   { GLOBAL: ISLE 2690:014a eng_ColourShades }
   ColourShades: array[0..5, 0..2] of Byte = (
     (231, 188, 145), (201, 164, 127), (21, 20, 19), (196, 160, 124),
     (102, 59, 16), (231, 231, 231));
+  { the first of the four palette entries of each side }
   { GLOBAL: ISLE 2690:015c eng_SideColour }
   SideColour: array[0..1] of Byte = (233, 252);
+  { the x of a step in each of eight directions; its y is that of the direction two further on }
   { GLOBAL: ISLE 2690:015e eng_TrailStep }
   TrailStep: array[0..7] of ShortInt = (3, 2, 0, -2, -3, -2, 0, 2);
   { GLOBAL: ISLE 2690:0166 TrainedUnit }
-  TrainedUnit: array[$1c..$20] of ShortInt = (19, 20, 22, 23, 21);
+  TrainedUnit: array[KIND_MONASTERY..KIND_STABLES] of ShortInt = (
+    KIND_MONK, KIND_SWORDSMEN, KIND_ARCHER, KIND_NINJA, KIND_CAVALRY);
   { GLOBAL: ISLE 2690:016c Trainer }
-  Trainer: array[$13..$1a] of ShortInt = (28, 29, 32, 30, 31, 32, 29, 31);
+  Trainer: array[KIND_MONK..KIND_SPY] of ShortInt = (
+    KIND_MONASTERY, KIND_KNIGHTS, KIND_STABLES, KIND_ARCHERS, KIND_SECRET,
+    KIND_STABLES, KIND_KNIGHTS, KIND_SECRET);
   { GLOBAL: ISLE 2690:0174 DebrisTab }
-  DebrisTab: array[$1b..$26, 0..1] of Integer = (
+  DebrisTab: array[KIND_HOME..KIND_HEALING, 0..1] of Integer = (
     (93, 5), (93, 5), (93, 7), (93, 7), (99, 7), (101, 7), (95, 7), (99, 9),
     (97, 9), (103, 9), (95, 7), (95, 7));
   { GLOBAL: ISLE 2690:01a4 TrainedPic }
-  TrainedPic: array[$1c..$20] of Integer = (148, 159, 175, 241, 209);
+  TrainedPic: array[KIND_MONASTERY..KIND_STABLES] of Integer = (148, 159, 175, 241, 209);
   { GLOBAL: ISLE 2690:01ae UnitPic }
-  UnitPic: array[$12..$29] of Integer = (
+  UnitPic: array[KIND_PEASANT..KIND_LONG_BOW] of Integer = (
     118, 148, 159, 209, 175, 241, 257, 273, 225, 85, 38, 46, 50, 54, 72, 58,
     80, 76, 68, 287, 287, 62, 62, 192);
   { GLOBAL: ISLE 2690:01de BuildTime }
-  BuildTime: array[$1b..$24] of Byte = (10, 20, 10, 10, 10, 10, 20, 30, 30, 30);
+  BuildTime: array[KIND_HOME..KIND_WIND_MILL] of Byte = (10, 20, 10, 10, 10, 10, 20, 30, 30, 30);
   { GLOBAL: ISLE 2690:01e8 eng_FlagPos }
-  FlagPos: array[$1B..$26, 0..1] of Integer = (
+  FlagPos: array[KIND_HOME..KIND_HEALING, 0..1] of Integer = (
     (0, -1), (-12, -1), (-10, -3), (6, -6), (-2, -10), (-8, 0), (-2, -9),
     (-4, -23), (-1, -12), (-8, 12), (8, 16), (8, 16));
   { GLOBAL: ISLE 2690:0218 HitPointsOf }
-  HitPointsOf: array[$12..$28] of Integer = (
+  HitPointsOf: array[KIND_PEASANT..KIND_FORTRESS] of Integer = (
     30, 10, 40, 60, 40, 60, 140, 140, 50, 50, 120, 160, 160, 160, 160, 160, 80,
     120, 120, 15, 15, 240, 300);
   { GLOBAL: ISLE 2690:0246 Price }
-  Price: array[$13..$29] of Byte = (
+  Price: array[KIND_MONK..KIND_LONG_BOW] of Byte = (
     80, 40, 60, 40, 120, 120, 60, 80, 14, 200, 40, 40, 100, 100, 80, 160, 200,
     120, 0, 0, 100, 140, 120);
   { GLOBAL: ISLE 2690:025e Upkeep }
-  Upkeep: array[$1b..$26] of Byte = (2, 4, 4, 4, 4, 4, 0, 0, 4, 4, 0, 0);
+  Upkeep: array[KIND_HOME..KIND_HEALING] of Byte = (2, 4, 4, 4, 4, 4, 0, 0, 4, 4, 0, 0);
   { GLOBAL: ISLE 2690:026a StrengthOf }
-  StrengthOf: array[0..1, $12..$1a] of Byte = ((0, 0, 3, 4, 2, 5, 10, 25, 3), (0, 2, 5, 7, 3, 8, 17, 40, 5));
+  StrengthOf: array[0..1, KIND_PEASANT..KIND_SPY] of Byte = (
+    (0, 0, 3, 4, 2, 5, 10, 25, 3), (0, 2, 5, 7, 3, 8, 17, 40, 5));
   { GLOBAL: ISLE 2690:027c BobTab }
   BobTab: array[0..17] of ShortInt = (0, 0, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 0, 0, -1, -1, -1, -1);
   { GLOBAL: ISLE 2690:028e RiseTab }
@@ -199,14 +209,14 @@ const
     'lvl1.sav', 'lvl2.sav', 'lvl3.sav', 'lvl4.sav', 'lvl5.sav', 'lvl6.sav',
     'lvl7.sav', 'lvl8.sav', 'lvl9.sav', 'lvl10.sav');
   { GLOBAL: ISLE 2690:031a KindNames }
-  KindNames: array[$12..$29] of string[18] = (
+  KindNames: array[KIND_PEASANT..KIND_LONG_BOW] of string[18] = (
     'Peasant', 'Monk', 'Swordsmen', 'Cavalry', 'Archer', 'Ninja', 'Elephant',
     'Battering ram', 'Spy', 'Peasant''s home', 'Monestry', 'Knights bar.',
     'Archer bar.', 'Secret service', 'Stables', 'Tower', 'Statue', 'Temple',
     'Wind mill', 'Oil Fountain', 'Healing fountain', 'Castle', 'Fortress',
     'Long Bow');
   { GLOBAL: ISLE 2690:04e2 KindNamesHeb }
-  KindNamesHeb: array[$12..$29] of string[12] = (
+  KindNamesHeb: array[KIND_PEASANT..KIND_LONG_BOW] of string[12] = (
     { logical 'איכר' }
     #$98#$8B#$89#$80,
     { logical 'נזיר' }
@@ -322,10 +332,13 @@ const
 var
   { GLOBAL: ISLE 2690:2bc0 eng_Map }
   Map: TCells;
+  { the count planes: for each cell, how many buildings keep a home (BuildCount) or another building (BlockCount)
+    off it }
   { GLOBAL: ISLE 2690:4330 eng_BuildCount }
   BuildCount: PCells;
   { GLOBAL: ISLE 2690:4334 eng_BlockCount }
   BlockCount: PCells;
+  { the top left corner of the view, in half tiles and in pixels }
   { GLOBAL: ISLE 2690:4338 ViewX }
   ViewX: Integer;
   { GLOBAL: ISLE 2690:433a ViewY }
@@ -348,10 +361,12 @@ var
   Objects: array[0..500] of TObject;
   { GLOBAL: ISLE 2690:c780 Island }
   Island: Integer;
+  { the object that was created last, and the last one in use }
   { GLOBAL: ISLE 2690:c782 Gac }
   Gac: Integer;
   { GLOBAL: ISLE 2690:c784 Acn }
   Acn: Integer;
+  { the last image that LoadExtraImages loaded, or 0 }
   { GLOBAL: ISLE 2690:c786 eng_LastExtra }
   LastExtra: Integer;
   { GLOBAL: ISLE 2690:c788 GameSpeed }
@@ -366,6 +381,7 @@ var
   TurnMod24: Integer;
   { GLOBAL: ISLE 2690:c790 TurnMod4 }
   TurnMod4: Integer;
+  { the clock at the end of the last wait }
   { GLOBAL: ISLE 2690:c792 eng_LastTick }
   LastTick: Integer;
   { GLOBAL: ISLE 2690:c794 Sides }
@@ -374,6 +390,7 @@ var
   Plan: TPlan;
   { GLOBAL: ISLE 2690:c7fe Players }
   Players: array[0..1] of TPlayer;
+  { the window of OpenWindow and UnrollWindow }
   { GLOBAL: ISLE 2690:c818 eng_WinX1 }
   WinX1: Integer;
   { GLOBAL: ISLE 2690:c81a eng_WinY1 }
@@ -386,6 +403,7 @@ var
   Dragons: array[0..1] of TDragon;
   { GLOBAL: ISLE 2690:c860 eng_DataFile }
   DataFile: file;
+  { 1 while the player has picked a unit, MarkedUnit, to send somewhere }
   { GLOBAL: ISLE 2690:c8e0 MarkKind }
   MarkKind: Byte;
   { GLOBAL: ISLE 2690:c8e2 MarkedUnit }
@@ -394,8 +412,10 @@ var
   LineWidth: Integer;
   { GLOBAL: ISLE 2690:c8e6 eng_Font }
   Font: Integer;
+  { where in the file the images came from that LoadExtraImages loaded, or -1 }
   { GLOBAL: ISLE 2690:c8e8 eng_ExtraPos }
   ExtraPos: LongInt;
+  { the objects in the view, in the order in which DrawAll draws them }
   { GLOBAL: ISLE 2690:c8ec eng_DrawList }
   DrawList: array[1..500] of Integer;
   { GLOBAL: ISLE 2690:ccd4 eng_FontData }
@@ -410,7 +430,7 @@ procedure DrawOnMap(X, Y: Integer; Image: TImage);
 procedure DrawImage(X, Y: Integer; Image: TImage);
 procedure DrawImageCentred(X, Y: Integer; Image: TImage);
 procedure DrawOnScreen(X, Y: Integer; Image: TImage);
-procedure DrawOnMapDir(X, Y: Integer; Image: TImage; Dir: ShortInt);
+procedure DrawOnMapDir(X, Y: Integer; Image: TImage; Direction: ShortInt);
 procedure WaitSpeed;
 procedure WaitTwoTicks;
 procedure WaitTick;
@@ -419,7 +439,7 @@ procedure StartUp;
 procedure Quit(Message: string; Dump: Boolean);
 procedure GrowCrops;
 procedure AnimateTiles(Left, Top: Integer);
-procedure DrawObject(ObjectNo: Integer);
+procedure DrawObject(ObjNo: Integer);
 procedure DrawAll;
 procedure OpenWindow(X1, Y1, X2, Y2: Integer);
 procedure UnrollWindow;
@@ -440,7 +460,7 @@ procedure SaveLevelObjects;
 procedure LoadLevelObjects;
 procedure DrawBottomBar;
 procedure ColourSide(SetNo: Integer; Colour: Byte);
-procedure ColourDragon(SetNo, NewFor4B, NewFor20, NewFor19, NewForB1, NewFor86, Colour: Integer);
+procedure ColourDragon(SetNo, Skin1, Skin2, Skin3, Belly1, Belly2, Colour: Integer);
 procedure ColourVariants;
 procedure ShiftSideColours;
 procedure LoadImages(FileName: string; Position: LongInt; First, Last: Integer; var Table);
@@ -462,14 +482,13 @@ const
   { two more scan codes }
   SC_BACKSPACE = 14; SC_DELETE = 83;
 
-  SIDE_IMAGES = 178;        { images of the units and buildings of one side }
-  FIRST_SIDE_IMAGE = 118;   { of side 0; then come side 1, the highlighted images and the templates }
   FIRST_FLAG = 292;         { of side 0: four pictures of a waving flag }
   DRAGON_IMAGES = 26;       { in Extra: images of one dragon }
   FIRST_DRAGON_IMAGE = 13;  { of dragon 0; dragon 1 follows, then the templates }
   FIRST_LOADED = 90;        { in Extra: the first of the images that are loaded when they are needed }
   MAP_BYTES = 6000;
   GRASS = 2;                { a tile }
+  FIRST_CROP = $CC;         { a tile; it and all that follow are crops }
 
 type
   TImages = array[0..1007] of TImage;
@@ -593,13 +612,13 @@ begin
   DrawSpriteFlipped(X, Y, Image.W div 4, Image.H, Image.Data);
 end;
 
-{ As DrawOnMap, mirrored when Dir is negative. The image's own offset is not mirrored. }
+{ As DrawOnMap, mirrored when Direction is negative. The image's own offset is not mirrored. }
 { FUNCTION: ISLE 1f50:03b6 eng_DrawOnMapDir }
-procedure DrawOnMapDir(X, Y: Integer; Image: TImage; Dir: ShortInt);
+procedure DrawOnMapDir(X, Y: Integer; Image: TImage; Direction: ShortInt);
 var
   CutTop, CutBottom, CutRight, CutLeft: Integer;
 begin
-  if Dir >= 0 then
+  if Direction >= 0 then
     DrawOnMap(X, Y, Image)
   else
   begin
@@ -646,8 +665,7 @@ end;
 { FUNCTION: ISLE 1f50:0528 eng_WaitSpeed }
 procedure WaitSpeed;
 begin
-  while Abs(Mem[$40:$6C] - LastTick) < GameSpeed + 1 do
-    ;
+  while Abs(Mem[$40:$6C] - LastTick) < GameSpeed + 1 do;
 
   LastTick := Mem[$40:$6C];
 end;
@@ -656,8 +674,7 @@ end;
 { FUNCTION: ISLE 1f50:0567 eng_WaitTwoTicks }
 procedure WaitTwoTicks;
 begin
-  while Abs(Mem[$40:$6C] - LastTick) < 2 do
-    ;
+  while Abs(Mem[$40:$6C] - LastTick) < 2 do;
 
   LastTick := Mem[$40:$6C];
 end;
@@ -666,8 +683,7 @@ end;
 { FUNCTION: ISLE 1f50:05a0 eng_WaitTick }
 procedure WaitTick;
 begin
-  while Abs(Mem[$40:$6C] - LastTick) < 1 do
-    ;
+  while Abs(Mem[$40:$6C] - LastTick) < 1 do;
 
   LastTick := Mem[$40:$6C];
 end;
@@ -683,44 +699,44 @@ begin
   { the green of 26 in schemes 2 and 4 breaks the steps of 7, but it is what the game has }
   case Scheme of
     0:
-    begin
-      SetColour(First, 63, 43, 33);
-      SetColour(First + 1, 56, 36, 26);
-      SetColour(First + 2, 49, 29, 19);
-      SetColour(First + 3, 42, 22, 12);
-    end;
+      begin
+        SetColour(First, 63, 43, 33);
+        SetColour(First + 1, 56, 36, 26);
+        SetColour(First + 2, 49, 29, 19);
+        SetColour(First + 3, 42, 22, 12);
+      end;
 
     1:
-    begin
-      SetColour(First, 43, 23, 13);
-      SetColour(First + 1, 36, 16, 6);
-      SetColour(First + 2, 29, 9, 0);
-      SetColour(First + 3, 22, 2, 0);
-    end;
+      begin
+        SetColour(First, 43, 23, 13);
+        SetColour(First + 1, 36, 16, 6);
+        SetColour(First + 2, 29, 9, 0);
+        SetColour(First + 3, 22, 2, 0);
+      end;
 
     2:
-    begin
-      SetColour(First, 63, 23, 13);
-      SetColour(First + 1, 56, 26, 6);
-      SetColour(First + 2, 49, 9, 0);
-      SetColour(First + 3, 42, 2, 0);
-    end;
+      begin
+        SetColour(First, 63, 23, 13);
+        SetColour(First + 1, 56, 26, 6);
+        SetColour(First + 2, 49, 9, 0);
+        SetColour(First + 3, 42, 2, 0);
+      end;
 
     3:
-    begin
-      SetColour(First, 63, 50, 0);
-      SetColour(First + 1, 56, 44, 0);
-      SetColour(First + 2, 47, 37, 0);
-      SetColour(First + 3, 38, 30, 0);
-    end;
+      begin
+        SetColour(First, 63, 50, 0);
+        SetColour(First + 1, 56, 44, 0);
+        SetColour(First + 2, 47, 37, 0);
+        SetColour(First + 3, 38, 30, 0);
+      end;
 
     4:
-    begin
-      SetColour(First, 13, 23, 63);
-      SetColour(First + 1, 6, 26, 56);
-      SetColour(First + 2, 0, 9, 49);
-      SetColour(First + 3, 0, 2, 42);
-    end;
+      begin
+        SetColour(First, 13, 23, 63);
+        SetColour(First + 1, 6, 26, 56);
+        SetColour(First + 2, 0, 9, 49);
+        SetColour(First + 3, 0, 2, 42);
+      end;
   end;
 end;
 
@@ -729,7 +745,7 @@ end;
 { FUNCTION: ISLE 1f50:07c5 eng_StartUp }
 procedure StartUp;
 var
-  Unused: string;  { never used }
+  Unused: string;
   F: file;
 
   Setup: record
@@ -739,7 +755,7 @@ var
 begin
   Setup.Hebrew := True;
   Silent := True;
-  Device := 3;
+  Device := DEVICE_NONE;
 
   HeapError := @HeapFunc;
   Randomize;
@@ -757,15 +773,15 @@ begin
     SetLanguage(0);
 
   if Setup.Sound = 1 then
-    Device := 0
+    Device := DEVICE_ADLIB
   else
-    Device := 2;
+    Device := DEVICE_SPEAKER;
 
   Silent := Setup.Sound = 3;
   ResetAdLib;
   InitSound;
 
-  if Device = 0 then
+  if Device = DEVICE_ADLIB then
     LoadSong(0, 'music.mbk', 0);
 
   ClearPages(0);
@@ -828,7 +844,7 @@ begin
       Map[Cell] := GRASS
     else if Tile = $DA then
       Map[Cell] := GRASS
-    else if (Tile >= $CC) and (Tile < $DA) and (Tile <> $CF) and (Tile <> $D4) and (Tile <> $D9) then
+    else if (Tile >= FIRST_CROP) and (Tile < $DA) and (Tile <> $CF) and (Tile <> $D4) and (Tile <> $D9) then
       Inc(Map[Cell]);
 
     Inc(Cell, 64);
@@ -865,15 +881,15 @@ end;
 { Draws one object of the map. A building also gets its owner's flag and, when it is damaged, cracks; a ship gets
   three flags. }
 { FUNCTION: ISLE 1f50:0c4c eng_DrawObject }
-procedure DrawObject(ObjectNo: Integer);
+procedure DrawObject(ObjNo: Integer);
 var
   X, Y, ImageNo: Integer;
-  Unused: Integer;  { never used }
+  Unused: Integer;
   Obj: PObject;
   ImageText, ObjectText: string;
   Kind: ShortInt;
 begin
-  Obj := @Objects[ObjectNo];
+  Obj := @Objects[ObjNo];
   Kind := Obj^.Kind;
 
   { it is inside a building }
@@ -886,7 +902,7 @@ begin
   begin
     { the two texts are not used in the message }
     Str(ImageNo, ImageText);
-    Str(ObjectNo, ObjectText);
+    Str(ObjNo, ObjectText);
     { logical 'טעות' }
     Quit('Error #4 '#$9A#$85#$92#$88, True);
   end;
@@ -915,7 +931,7 @@ begin
 
   { a unit under the group command flashes, and so does the marked one, faster }
   if (TurnMod4 = 0) and (Kind >= KIND_PEASANT) and (Kind <= KIND_SPY) and (Obj^.Resident = -1)
-    or Blink and (MarkKind = 1) and (MarkedUnit = ObjectNo) then
+    or Blink and (MarkKind = 1) and (MarkedUnit = ObjNo) then
     Inc(ImageNo, 2 * SIDE_IMAGES);
 
   DrawOnMapDir(X, Y, Images[ImageNo], Obj^.Facing);
@@ -955,7 +971,7 @@ end;
 procedure DrawAll;
 var
   Count, MinX, MaxX, MaxY, I, J: Integer;
-  Unused1, Unused2: Integer;  { never used }
+  Unused1, Unused2: Integer;
   Obj: PObject;
 
   { where the parts of the two dragons are; part 1 is the head }
@@ -1307,14 +1323,29 @@ begin
       Tile := Map[I * MapHeight + J];
 
       case Tile of
-        0, 1, 6..$17: Colour := $C4;
-        2..5, $CC..$FF: Colour := $22;
-        $18..$1B: Colour := $E2;
-        $1C..$3B: Colour := $6A;
-        $3C..$4B, $70..$77: Colour := $BE;
-        $4C..$5D: Colour := $DC;
-        $5E..$66: Colour := $27;
-        $67..$6F: Colour := $26;
+        0, 1, 6..$17:
+          Colour := $C4;
+
+        2..5, FIRST_CROP..$FF:
+          Colour := $22;
+
+        $18..$1B:
+          Colour := $E2;
+
+        $1C..$3B:
+          Colour := $6A;
+
+        $3C..$4B, $70..$77:
+          Colour := $BE;
+
+        $4C..$5D:
+          Colour := $DC;
+
+        $5E..$66:
+          Colour := $27;
+
+        $67..$6F:
+          Colour := $26;
 
         $78..$81:
           if Random(2) = 0 then
@@ -1322,9 +1353,14 @@ begin
           else
             Colour := $FB;
 
-        $82..$89: Colour := $CB;
-        $8A..$99, $BA..$CB: Colour := $38;
-        $9A..$B9: Colour := $D2;
+        $82..$89:
+          Colour := $CB;
+
+        $8A..$99, $BA..$CB:
+          Colour := $38;
+
+        $9A..$B9:
+          Colour := $D2;
       end;
 
       FillRect(I * ScaleX + X, J * ScaleY + Y, I * ScaleX + ScaleX - 1 + X, J * ScaleY + ScaleY - 1 + Y, Colour);
@@ -1433,7 +1469,7 @@ begin
     begin
       Dec(Rows);
 
-      if Cell^ >= $CC then
+      if Cell^ >= FIRST_CROP then
         Cell^ := GRASS;
 
       Inc(Word(Cell));
@@ -1512,7 +1548,7 @@ end;
 procedure LoadIsland(IslandNo: Integer; Full: Boolean);
 var
   F: file;
-  Unused: Integer;  { never used }
+  Unused: Integer;
 begin
   OpenFile(F, IslandFile);
   Seek(F, IslandPos[IslandNo]);
@@ -1630,11 +1666,11 @@ begin
   end;
 end;
 
-{ Paints a set of dragon images: five colours are given one by one, and three more are the shades of Colour. The
-  templates are the third set. The last of them shares its place with the first image that LoadExtraImages loads, so
-  after such a load the last image of the set keeps its old colours. }
+{ Paints a set of dragon images: three shades of its skin and two of its belly are given one by one, and the clothes
+  of the rider get the three of Colour. The templates are the third set. The last of them shares its place with the
+  first image that LoadExtraImages loads, so after such a load the last image of the set keeps its old colours. }
 { FUNCTION: ISLE 1f50:29f6 eng_ColourDragon }
-procedure ColourDragon(SetNo, NewFor4B, NewFor20, NewFor19, NewForB1, NewFor86, Colour: Integer);
+procedure ColourDragon(SetNo, Skin1, Skin2, Skin3, Belly1, Belly2, Colour: Integer);
 var
   Pixel, I, Template, ImageNo, First, Last: Integer;
 begin
@@ -1649,11 +1685,11 @@ begin
       Pixel := Extra[Template].Data^[I];
 
       if Pixel = $4B then
-        Extra[ImageNo].Data^[I] := NewFor4B
+        Extra[ImageNo].Data^[I] := Skin1
       else if Pixel = $20 then
-        Extra[ImageNo].Data^[I] := NewFor20
+        Extra[ImageNo].Data^[I] := Skin2
       else if Pixel = $19 then
-        Extra[ImageNo].Data^[I] := NewFor19
+        Extra[ImageNo].Data^[I] := Skin3
       else if Pixel = $4D then
         Extra[ImageNo].Data^[I] := ColourShades[Colour, 0]
       else if Pixel = $22 then
@@ -1661,9 +1697,9 @@ begin
       else if Pixel = $1C then
         Extra[ImageNo].Data^[I] := ColourShades[Colour, 2]
       else if Pixel = $B1 then
-        Extra[ImageNo].Data^[I] := NewForB1
+        Extra[ImageNo].Data^[I] := Belly1
       else if Pixel = $86 then
-        Extra[ImageNo].Data^[I] := NewFor86;
+        Extra[ImageNo].Data^[I] := Belly2;
     end;
 
     Inc(Template);
@@ -1703,7 +1739,7 @@ end;
 procedure ShiftSideColours;
 var
   First, Last, ImageNo, I: Integer;
-  Unused: Integer;  { never used }
+  Unused: Integer;
   Pixel: Byte;
 begin
   First := FIRST_SIDE_IMAGE + SIDE_IMAGES;
@@ -1786,7 +1822,7 @@ end;
 procedure LoadFont(FileName: string; FontNo: Byte);
 var
   F: file;
-  Unused: Integer;  { never used }
+  Unused: Integer;
 begin
   OpenFile(F, FileName);
   BlockRead(F, FontWidth[FontNo], 2);
@@ -1815,7 +1851,7 @@ end;
 { FUNCTION: ISLE 1f50:32dd eng_DrawTextAligned }
 procedure DrawTextAligned(X, Y: Integer; Text: string; Align: Byte);
 begin
-  if Language = 1 then
+  if Language = HEBREW then
     Align := 2 - Align;
 
   if Align = 0 then
@@ -1838,7 +1874,7 @@ begin
   FillRect(X, Y, FieldLen * 8 + X + 5, Y + 8 + 5, $91);
   FillRect(X + 1, Y + 1, FieldLen * 8 + X + 4, Y + 8 + 4, $BC);
 
-  if Language = 1 then
+  if Language = HEBREW then
   begin
     Pos := FieldLen - Length(Text);
 
@@ -1875,7 +1911,7 @@ begin
     DrawText(X + 3 + Pos * 8 - 8, Y + 3, Text[Pos]);
     Key := ReadKey;
 
-    if Language = 1 then
+    if Language = HEBREW then
       Ch := HebrewKeys[Key]
     else
       Ch := EnglishKeys[Key];
@@ -1890,12 +1926,12 @@ begin
       FillRect(X + 3 + Pos * 8 - 8, Y + 3, X + 3 + Pos * 8 - 1, Y + 3 + 7, $BC);
       DrawText(X + 3 + Pos * 8 - 8, Y + 3, Text[Pos]);
 
-      if Language = 1 then
+      if Language = HEBREW then
         Dec(Pos)
       else
         Inc(Pos);
     end
-    else if Language = 1 then
+    else if Language = HEBREW then
     begin
       if (Key = SC_BACKSPACE) and (Pos < FieldLen) or (Key = SC_DELETE) then
       begin
@@ -1928,7 +1964,7 @@ begin
   { take the spaces off again; a text of nothing else keeps one }
   if Ch = #27 then
     Text := ''
-  else if Language = 0 then
+  else if Language = ENGLISH then
   begin
     while (Length(Text) > 1) and (Text[Length(Text)] = ' ') do
       Dec(Text[0]);

@@ -1,6 +1,6 @@
 unit Sound;
-{ Dragon Isles' sound unit: segment 22ef, with the assembler module TIMER.OBJ (src/TIMER.ASM) that it links. Music and
-  sound effects on an AdLib card (OPL2) or on the PC speaker, as Device says.
+{ Dragon Isles' sound unit, with the assembler module TIMER.OBJ (src/TIMER.ASM). Music and sound effects on an AdLib
+  card (OPL2) or on the PC speaker, as Device says.
 
   TIMER.OBJ takes over the timer interrupt and calls MusicTick when TickCount runs out, as long as TickEnabled is
   not 0. On the AdLib, voices 0 to 7 play a track of a song file, a list of 5-byte events, and voice 8 is kept for
@@ -490,7 +490,7 @@ const
   EffectInstrument: array[0..17] of Byte = (22, 29, 12, 114, 65, 120, 9, 11, 118, 96, 121, 0, 0, 0, 0, 0, 0, 0);
 
 var
-  Unused1: Byte;    { never used }
+  Unused1: Byte;
   { the speaker tune: whether it never ends, else how many times it is still to be played }
   { GLOBAL: ISLE 2690:cd3b snd_Forever }
   Forever: Boolean;
@@ -498,6 +498,7 @@ var
   Repeats: Byte;
   { GLOBAL: ISLE 2690:cd3e snd_Tune }
   Tune: ^TTuneSteps;
+  { the note that sounds: calls of MusicTick it has left, and its divisor }
   { GLOBAL: ISLE 2690:cd42 snd_NoteLeft }
   NoteLeft: Integer;
   { GLOBAL: ISLE 2690:cd44 snd_NoteDivisor }
@@ -506,19 +507,21 @@ var
   TuneLast: Word;
   { GLOBAL: ISLE 2690:cd48 snd_TunePos }
   TunePos: Word;
-  Unused2: Word;    { never used }
+  Unused2: Word;
+  { added to the divisor while a note lasts, and the way it moves, 1 or -1 }
   { GLOBAL: ISLE 2690:cd4c snd_Vibrato }
   Vibrato: Integer;
   { GLOBAL: ISLE 2690:cd4e snd_VibratoStep }
   VibratoStep: Integer;
-  Unused3: Word;    { never used }
+  Unused3: Word;
   { the time since the track started, in ticks; nothing reads it }
   { GLOBAL: ISLE 2690:cd52 snd_Clock }
   Clock: Integer;
   { not 0 while something plays; TIMER.ASM reads it }
   { GLOBAL: ISLE 2690:cd54 TickEnabled }
   TickEnabled: Integer;
-  Unused4: Word;    { never used }
+  Unused4: Word;
+  { a DEVICE_ constant }
   { GLOBAL: ISLE 2690:cd58 snd_Device }
   Device: Byte;
   { GLOBAL: ISLE 2690:cd59 snd_Silent }
@@ -543,6 +546,7 @@ var
   Sweeping: Boolean;
   { GLOBAL: ISLE 2690:cd66 snd_AdLibPort }
   AdLibPort: Word;
+  { 0 to 7 play the music, 8 the effects }
   { GLOBAL: ISLE 2690:cd68 snd_Voices }
   Voices: array[0..8] of TVoice;
   { the volume of the music; 128 is full }
@@ -553,6 +557,7 @@ var
   { timer ticks to the next call of MusicTick; TIMER.ASM counts it down }
   { GLOBAL: ISLE 2690:cda4 TickCount }
   TickCount: Integer;
+  { the track that plays, and the event that comes next }
   { GLOBAL: ISLE 2690:cda6 snd_TrackSeg }
   TrackSeg: Word;
   { GLOBAL: ISLE 2690:cda8 snd_TrackStart }
@@ -567,8 +572,10 @@ var
   RepeatSong: Boolean;
   { GLOBAL: ISLE 2690:cdb0 snd_Loaded }
   Loaded: array[0..1] of Boolean;
+  { added to every note of the track }
   { GLOBAL: ISLE 2690:cdb2 snd_Transpose }
   Transpose: Byte;
+  { the track that PlayTrack was last asked for }
   { GLOBAL: ISLE 2690:cdb4 snd_Track }
   Track: Integer;
 
@@ -594,6 +601,9 @@ implementation
 
 uses Dos, Crt;
 
+const
+  EFFECT_VOICE = 8;  { the AdLib voice of the sound effects; those of the music are below it }
+
 { TIMER.OBJ (src/TIMER.ASM). SetPit takes its divisor in AX; it and Int8Handler are not called from Pascal. }
 { FUNCTION: ISLE 22ef:128a SetPit }
 procedure SetPit; external;
@@ -603,9 +613,9 @@ procedure TimerSetRate(Divisor: Word); external;
 procedure TimerInstall; external;
 { FUNCTION: ISLE 22ef:1302 TimerRemove }
 procedure TimerRemove; external;
+{$L TIMER.OBJ}
 { FUNCTION: ISLE 22ef:1315 Int8Handler }
 procedure Int8Handler; external;
-{$L TIMER.OBJ}
 
 { Closes the speaker's gate. }
 { FUNCTION: ISLE 22ef:0000 snd_SpeakerOff }
@@ -695,93 +705,93 @@ procedure SetInstrument(Voice, Instrument: Byte);
 var
   Op1, Op2: Byte;
 begin
-  if (Voice = 8) and (Device = DEVICE_ADLIB) then
+  if (Voice = EFFECT_VOICE) and (Device = DEVICE_ADLIB) then
     Exit;
 
   if Voice = $FF then
-    Voice := 8;
+    Voice := EFFECT_VOICE;
 
   Op1 := Operators[Voice, 0];
   Op2 := Operators[Voice, 1];
 
   asm
-        { registers 20h, 40h, 60h, 80h and E0h of both operators, then C0h of the voice }
-        mov     si,OFFSET Instruments
-        mov     al,Instrument
-        xor     ah,ah
-        mov     dx,11
-        mul     dx
-        add     si,ax
-        mov     bl,Op1
-        mov     bh,Op2
-        xor     ah,ah
-        cld
-        mov     al,bl
-        add     al,20h
-        push    ax
-        lodsb
-        push    ax
-        call    WriteAdLib
-        mov     al,bh
-        add     al,20h
-        push    ax
-        lodsb
-        push    ax
-        call    WriteAdLib
-        mov     al,bl
-        add     al,40h
-        push    ax
-        lodsb
-        push    ax
-        call    WriteAdLib
-        mov     al,bh
-        add     al,40h
-        push    ax
-        lodsb
-        push    ax
-        call    WriteAdLib
-        mov     al,bl
-        add     al,60h
-        push    ax
-        lodsb
-        push    ax
-        call    WriteAdLib
-        mov     al,bh
-        add     al,60h
-        push    ax
-        lodsb
-        push    ax
-        call    WriteAdLib
-        mov     al,bl
-        add     al,80h
-        push    ax
-        lodsb
-        push    ax
-        call    WriteAdLib
-        mov     al,bh
-        add     al,80h
-        push    ax
-        lodsb
-        push    ax
-        call    WriteAdLib
-        mov     al,bl
-        add     al,0E0h
-        push    ax
-        lodsb
-        push    ax
-        call    WriteAdLib
-        mov     al,bh
-        add     al,0E0h
-        push    ax
-        lodsb
-        push    ax
-        call    WriteAdLib
-        mov     al,Voice
-        add     al,0C0h
-        push    ax
-        lodsb
-        push    ax
-        call    WriteAdLib
+      { registers 20h, 40h, 60h, 80h and E0h of both operators, then C0h of the voice }
+      mov si,offset Instruments
+      mov al,Instrument
+      xor ah,ah
+      mov dx,11
+      mul dx
+      add si,ax
+      mov bl,Op1
+      mov bh,Op2
+      xor ah,ah
+      cld
+      mov al,bl
+      add al,$20
+      push ax
+      lodsb
+      push ax
+      call WriteAdLib
+      mov al,bh
+      add al,$20
+      push ax
+      lodsb
+      push ax
+      call WriteAdLib
+      mov al,bl
+      add al,$40
+      push ax
+      lodsb
+      push ax
+      call WriteAdLib
+      mov al,bh
+      add al,$40
+      push ax
+      lodsb
+      push ax
+      call WriteAdLib
+      mov al,bl
+      add al,$60
+      push ax
+      lodsb
+      push ax
+      call WriteAdLib
+      mov al,bh
+      add al,$60
+      push ax
+      lodsb
+      push ax
+      call WriteAdLib
+      mov al,bl
+      add al,$80
+      push ax
+      lodsb
+      push ax
+      call WriteAdLib
+      mov al,bh
+      add al,$80
+      push ax
+      lodsb
+      push ax
+      call WriteAdLib
+      mov al,bl
+      add al,$E0
+      push ax
+      lodsb
+      push ax
+      call WriteAdLib
+      mov al,bh
+      add al,$E0
+      push ax
+      lodsb
+      push ax
+      call WriteAdLib
+      mov al,Voice
+      add al,$C0
+      push ax
+      lodsb
+      push ax
+      call WriteAdLib
   end;
 
   with Voices[Voice] do
@@ -806,11 +816,11 @@ begin
 
   with Voices[Voice] do
   begin
-    Level := 63 - ((63 - (Level2 and $3F)) * Volume div 128) * Master div 128;
+    Level := 63 - (63 - (Level2 and $3F)) * Volume div 128 * Master div 128;
     Level := (Level2 and $C0) or Level;
     WriteAdLib($40 + Op2, Level);
 
-    Level := 63 - ((63 - (Level1 and $3F)) * Volume div 128) * Master div 128;
+    Level := 63 - (63 - (Level1 and $3F)) * Volume div 128 * Master div 128;
     Level := (Level1 and $C0) or Level;
 
     if Connection and 1 = 1 then
@@ -830,7 +840,7 @@ begin
   Master := Volume;
 
   if Device <> DEVICE_SPEAKER then
-    for Voice := 0 to 7 do
+    for Voice := 0 to EFFECT_VOICE - 1 do
       ApplyVolume(Voice);
 end;
 
@@ -872,7 +882,7 @@ begin
   if not MusicOn then
     Exit;
 
-  if (Device <> DEVICE_SPEAKER) and (Voice < 8) then
+  if (Device <> DEVICE_SPEAKER) and (Voice < EFFECT_VOICE) then
   begin
     if Voices[Voice].Volume <> Volume then
     begin
@@ -890,27 +900,27 @@ procedure PlayEffectNote(Note, Volume: Byte);
 var
   Level, Op1, Op2: Byte;
 begin
-  Op1 := Operators[8, 0];
-  Op2 := Operators[8, 1];
+  Op1 := Operators[EFFECT_VOICE, 0];
+  Op2 := Operators[EFFECT_VOICE, 1];
 
-  Level := 63 - (63 - (Voices[8].Level2 and $3F)) * Volume div 128;
-  Level := (Voices[8].Level2 and $C0) or Level;
+  Level := 63 - (63 - (Voices[EFFECT_VOICE].Level2 and $3F)) * Volume div 128;
+  Level := (Voices[EFFECT_VOICE].Level2 and $C0) or Level;
   WriteAdLib($40 + Op2, Level);
 
-  Level := 63 - (63 - (Voices[8].Level1 and $3F)) * Volume div 128;
-  Level := (Voices[8].Level1 and $C0) or Level;
+  Level := 63 - (63 - (Voices[EFFECT_VOICE].Level1 and $3F)) * Volume div 128;
+  Level := (Voices[EFFECT_VOICE].Level1 and $C0) or Level;
 
-  if Voices[8].Connection and 1 = 1 then
+  if Voices[EFFECT_VOICE].Connection and 1 = 1 then
     WriteAdLib($40 + Op1, Level);
 
-  NoteOn(8, Note);
+  NoteOn(EFFECT_VOICE, Note);
 end;
 
 { Ends the note of the effects' voice. }
 { FUNCTION: ISLE 22ef:0515 snd_EffectOff }
 procedure EffectOff;
 begin
-  WriteAdLib($B8, Voices[8].KeyReg and $1F);
+  WriteAdLib($B0 + EFFECT_VOICE, Voices[EFFECT_VOICE].KeyReg and $1F);
 end;
 
 { Plays a sound effect. The speaker has no volume, so there an effect of 80 or less is not played at all. Device 1
@@ -938,6 +948,7 @@ begin
           10: PlayEffectNote(20, Volume);
         end;
       end;
+
     DEVICE_SPEAKER:
       if Volume > 80 then
         case Effect of
@@ -957,7 +968,7 @@ end;
 { FUNCTION: ISLE 22ef:06f7 snd_NoteOff }
 procedure NoteOff(Voice: Word);
 begin
-  if (Device <> DEVICE_SPEAKER) and (Voice < 8) then
+  if (Device <> DEVICE_SPEAKER) and (Voice < EFFECT_VOICE) then
     WriteAdLib($B0 + Voice, Voices[Voice].KeyReg and $1F);
 end;
 
@@ -1008,7 +1019,7 @@ begin
       end;
 
       asm
-        mov     ax,2
+          mov ax,2
       end;
     end
     else
@@ -1067,7 +1078,7 @@ begin
       end;
 
       asm
-        mov     ax,2
+          mov ax,2
       end;
     end;
   end
@@ -1087,67 +1098,67 @@ begin
 
     asm
         { an event: +0 ticks since the one before (word), +2 command and voice, +3 and +4 its data }
-        mov     ax,TrackSeg
-        mov     es,ax
-        mov     si,TrackPos
-        mov     al,es:[si+2]
-        mov     bl,al
-        and     bl,0Fh
-        and     al,0F0h
-        xor     ah,ah
-        push    si
-        push    es
-        cmp     al,0
-        jnz     @NotNote
-        mov     al,bl
-        push    ax
-        mov     al,es:[si+3]
-        add     al,Transpose
-        push    ax
-        mov     al,es:[si+4]
-        push    ax
-        call    PlayNote
-        jmp     @Next
-@NotNote:
-        cmp     al,10h
-        jnz     @NotOff
-        mov     al,bl
-        push    ax
-        call    NoteOff
-        jmp     @Next
-@NotOff:
-        cmp     al,20h
-        jnz     @NotInstrument
-        mov     al,bl
-        push    ax
-        mov     al,es:[si+3]
-        push    ax
-        call    SetInstrument
-        jmp     @Next
-@NotInstrument:
-        cmp     al,30h                          { the end of the track }
-        jnz     @Next
-        pop     es
-        pop     si
-        cmp     RepeatSong,0
-        jz      @Stop
-        mov     si,TrackStart
-        mov     TrackPos,si
-        mov     ax,es:[si]
-        jmp     @Exit
-@Stop:
-        xor     ax,ax
-        mov     TickEnabled,ax
-        mov     ax,0FFFh
-        jmp     @Exit
-@Next:
-        pop     es
-        pop     si
-        add     si,5
-        mov     ax,es:[si]
-        add     Clock,ax
-        mov     TrackPos,si
-@Exit:
+        mov ax,TrackSeg
+        mov es,ax
+        mov si,TrackPos
+        mov al,es:[si+2]
+        mov bl,al
+        and bl,$F
+        and al,$F0
+        xor ah,ah
+        push si
+        push es
+        cmp al,0
+        jnz @NotNote
+        mov al,bl
+        push ax
+        mov al,es:[si+3]
+        add al,Transpose
+        push ax
+        mov al,es:[si+4]
+        push ax
+        call PlayNote
+        jmp @Next
+      @NotNote:
+        cmp al,$10
+        jnz @NotOff
+        mov al,bl
+        push ax
+        call NoteOff
+        jmp @Next
+      @NotOff:
+        cmp al,$20
+        jnz @NotInstrument
+        mov al,bl
+        push ax
+        mov al,es:[si+3]
+        push ax
+        call SetInstrument
+        jmp @Next
+      @NotInstrument:
+        cmp al,$30  { the end of the track }
+        jnz @Next
+        pop es
+        pop si
+        cmp RepeatSong,0
+        jz @Stop
+        mov si,TrackStart
+        mov TrackPos,si
+        mov ax,es:[si]
+        jmp @Exit
+      @Stop:
+        xor ax,ax
+        mov TickEnabled,ax
+        mov ax,$FFF
+        jmp @Exit
+      @Next:
+        pop es
+        pop si
+        add si,5
+        mov ax,es:[si]
+        add Clock,ax
+        mov TrackPos,si
+      @Exit:
     end;
   end;
 end;
@@ -1284,7 +1295,7 @@ end;
 { FUNCTION: ISLE 22ef:0d57 snd_Init }
 procedure InitSound;
 var
-  Unused: array[1..6] of Byte;    { never used }
+  Unused: array[1..6] of Byte;
 begin
   if Device <> DEVICE_SPEAKER then
   begin

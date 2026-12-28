@@ -1,6 +1,6 @@
 unit Mouse;
-{ Dragon Isles' mouse unit: segment 242a. The mouse driver (INT 33h), and the choice of one of the areas on the
-  screen: with the mouse, whose pointer it draws itself, or from the keyboard. }
+{ Dragon Isles' mouse unit. The mouse driver (INT 33h), and the choice of one of the areas on the screen: with the
+  mouse, whose pointer it draws itself, or from the keyboard. }
 {$S+}
 interface
 
@@ -12,6 +12,7 @@ type
   end;
 
 var
+  { where a button was last pressed, as ButtonPressed found it }
   { GLOBAL: ISLE 2690:cdb6 mou_PressX }
   PressX: Integer;
   { GLOBAL: ISLE 2690:cdb8 mou_PressY }
@@ -23,8 +24,10 @@ var
   { the key that the right button stands for; never set, so it is whatever the memory held }
   { GLOBAL: ISLE 2690:ce70 mou_RightKey }
   RightKey: Byte;
+  { there is no mouse }
   { GLOBAL: ISLE 2690:ce71 mou_Missing }
   Missing: Boolean;
+  { the keyboard is used instead }
   { GLOBAL: ISLE 2690:ce72 mou_KeyControl }
   KeyControl: Boolean;
 
@@ -45,6 +48,11 @@ uses Dos, Kbd, Vga, Engine;
 type
   TWords = array[0..1] of Word;
 
+const
+  { the middle of the screen as the driver counts it, 640 pixels to a line }
+  CENTRE_X = 320; CENTRE_Y = 96;
+
+{ Calls the mouse driver, with the four registers in and out. }
 { FUNCTION: ISLE 242a:0000 mou_CallDriver }
 procedure CallDriver(var RegAX, RegBX, RegCX, RegDX: Integer);
 var
@@ -63,6 +71,7 @@ begin
   RegDX := Regs.DX;
 end;
 
+{ Looks for a mouse and resets it. Without one the game is played from the keyboard. }
 { FUNCTION: ISLE 242a:0069 mou_Detect }
 procedure Detect;
 var
@@ -71,7 +80,7 @@ var
 begin
   GetIntVec($33, Vector);
 
-  { no handler, or one that is a bare IRET }
+  { no handler, or one that is only an IRET; but the two words are swapped here, so another byte is looked at }
   if (Vector = nil) or (Mem[TWords(Vector)[0]:TWords(Vector)[1]] = $CF) then
   begin
     Missing := True;
@@ -92,12 +101,14 @@ begin
     Exit;
 end;
 
+{ Forgets all the areas. }
 { FUNCTION: ISLE 242a:00e5 mou_ClearAreas }
 procedure ClearAreas;
 begin
   AreaCount := 0;
 end;
 
+{ Adds an area that can be clicked, given by its corners, and the key that a click there stands for. }
 { FUNCTION: ISLE 242a:00f6 mou_AddArea }
 procedure AddArea(X1, Y1, X2, Y2, KeyCode: Integer);
 begin
@@ -113,18 +124,20 @@ begin
   end;
 end;
 
+{ Puts the mouse in the middle of the screen. }
 { FUNCTION: ISLE 242a:015a mou_Centre }
 procedure Centre;
 var
   A, B, C, D: Integer;
 begin
-  C := 320;
-  D := 96;
+  C := CENTRE_X;
+  D := CENTRE_Y;
   A := 4;
   B := 0;
   CallDriver(A, B, C, D);
 end;
 
+{ Tells how far the mouse has moved since the last call, and puts it back in the middle. }
 { FUNCTION: ISLE 242a:0197 mou_ReadMotion }
 procedure ReadMotion(var Dx, Dy: Integer);
 var
@@ -133,15 +146,17 @@ begin
   A := 3;
   B := 0;
   CallDriver(A, B, Dx, Dy);
-  Dx := Dx - 320;
-  Dy := Dy - 96;
+  Dx := Dx - CENTRE_X;
+  Dy := Dy - CENTRE_Y;
 
-  C := 320;
-  D := 96;
+  C := CENTRE_X;
+  D := CENTRE_Y;
   A := 4;
   CallDriver(A, B, C, D);
 end;
 
+{ Tells where the mouse is, in screen pixels and a few pixels inside the edges. Without a mouse X and Y are not
+  changed. }
 { FUNCTION: ISLE 242a:0210 mou_GetPos }
 procedure GetPos(var X, Y: Integer);
 var
@@ -169,6 +184,7 @@ begin
     X := 314;
 end;
 
+{ Tells whether a button is down now: Mask 1 is the left one, 2 the right one. }
 { FUNCTION: ISLE 242a:02c1 mou_ButtonDown }
 function ButtonDown(Mask: Integer): Boolean;
 var
@@ -183,6 +199,8 @@ begin
   ButtonDown := B and Mask <> 0;
 end;
 
+{ Tells whether a button (0 left, 1 right) was pressed since the last call, and where. The driver puts the number of
+  presses in Button. }
 { FUNCTION: ISLE 242a:0312 mou_ButtonPressed }
 function ButtonPressed(Button: Integer): Boolean;
 var
@@ -212,12 +230,16 @@ begin
     PressY := D;
 end;
 
+{ Lets the player choose an area of a page, and returns its key. The page is copied to the other one, where the
+  pointer or the frame is drawn. With the mouse, Space and Esc return themselves and the right button
+  returns RightKey; with the keyboard the arrows move a frame, Enter and Space choose, and Esc returns itself. }
 function ChooseArea(Page: Byte): Byte;
 var
   Current, I, Hit, MouseX, MouseY, DrawnX, DrawnY, Key: Integer;
   ChosenKey: Byte;
   Done: Boolean;
 
+  { Draws a double frame round an area. }
   { FUNCTION: ISLE 242a:0383 HighlightArea }
   procedure HighlightArea(AreaNo: Integer);
   begin

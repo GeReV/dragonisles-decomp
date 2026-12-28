@@ -5,11 +5,10 @@ const
   { places of groups of extra pictures in IMAGE2.RSC }
   EXTRA_NEW_GAME = $358E; EXTRA_TITLE = $4252; EXTRA_ISLAND = $E10C;
 
-{ The planning step of the computer player, once a turn: extra income, the next attack, and what to build or train.
-  Money is kept in 64ths. }
+{ The planning step of the computer player, once a turn: extra income, the next attack, and what to build or train. }
 procedure ComputerTurn;
 var
-  I, Profit, WholeMoney: Integer;
+  I, Profit, Dollars: Integer;
 
   { Sends a random farmer to find a place for a new home, unless one is on his way already. }
   { FUNCTION: ISLE 1000:a1b5 SendHomeBuilder }  { nested }
@@ -39,20 +38,20 @@ begin
     end;
 
     if Turn < Plan.PoorUntil then
-      Players[1].Money := 31990;  { just under the 500 that it needs to build }
+      Players[1].Money := 500 * DOLLAR - 10;  { just under the 500 that it needs to build }
 
-    WholeMoney := Players[1].Money div 64;
+    Dollars := Players[1].Money div DOLLAR;
     Plan.WantBuilding := 0;
     Dec(Plan.NextAttack);
 
     if Plan.NextAttack = 0 then
     begin
-      Plan.NextAttack := (Random(9) + 2) * 64;
+      Plan.NextAttack := (Random(9) + 2) * YEAR;
 
-      if Plan.NextAttack > 256 then
+      if Plan.NextAttack > 4 * YEAR then
         PlayTrack(Settings.Song2, False, False);
 
-      if (Random(2) = 0) or (Turn div 64 <= 15) then
+      if (Random(2) = 0) or (Turn div YEAR <= 15) then
       begin
         ChooseBuildingToAttack(I, 1);
         AttackWithReserve(I, 1);
@@ -77,10 +76,10 @@ begin
 
     if (Sides[1].Count[KIND_HOME] * 4 + Settings.EnemyBonus < Players[1].Spending + 4) and not Plan.BuilderOut then
     begin
-      Players[1].Money := 34560;
+      Players[1].Money := 540 * DOLLAR;
       SendHomeBuilder;
     end
-    else if (WholeMoney >= 500) and (Profit >= 4) then
+    else if (Dollars >= 500) and (Profit >= 4) then
       if Sides[1].Count[KIND_HOME] < 6 then
         SendHomeBuilder
       else if EnemyBuilds and (Sides[1].Count[Trainer[Plan.Favourites[0]]] = 0) then
@@ -95,20 +94,11 @@ begin
         Plan.WantBuilding := Trainer[Plan.Favourites[3]]
       else
         case Random(13) of
-          10, 11, 12:
-            Plan.WantUnit := KIND_ARCHER;
-
-          0, 1, 2, 3:
-            Plan.WantUnit := Plan.Favourites[0];
-
-          4, 5, 6:
-            Plan.WantUnit := Plan.Favourites[1];
-
-          7, 8:
-            Plan.WantUnit := Plan.Favourites[2];
-
-          9:
-            Plan.WantUnit := Plan.Favourites[3];
+          10, 11, 12: Plan.WantUnit := KIND_ARCHER;
+          0, 1, 2, 3: Plan.WantUnit := Plan.Favourites[0];
+          4, 5, 6: Plan.WantUnit := Plan.Favourites[1];
+          7, 8: Plan.WantUnit := Plan.Favourites[2];
+          9: Plan.WantUnit := Plan.Favourites[3];
         end;
   end;
 
@@ -158,7 +148,7 @@ var
 begin
   LineWidth := 0;
 
-  if Language = 0 then
+  if Language = ENGLISH then
     TextX := 200
   else
     TextX := 136;
@@ -169,7 +159,7 @@ begin
   DrawTextAligned(TextX, Y, Text, 2);
   SetDrawPage(ShownPageNo);
 
-  if Language = 0 then
+  if Language = ENGLISH then
     NumberX := TextX + 8
   else
     NumberX := TextX - 8 - 48;
@@ -289,7 +279,7 @@ end;
 { FUNCTION: ISLE 1000:aaa9 MoveDragons }
 procedure MoveDragons;
 var
-  Unused, OldDir, I: Integer;
+  Unused, OldDirection, I: Integer;
 begin
   { close together: a fight starts, the left dragon facing right and the other one left }
   if (Dragons[0].State = DRAGON_FLYING) and (Dragons[1].State = DRAGON_FLYING) and
@@ -395,7 +385,7 @@ begin
   for I := 0 to 1 do
     with Dragons[I] do
     begin
-      OldDir := Trail[TrailPos];
+      OldDirection := Trail[TrailPos];
       TrailPos := (TrailPos + 1) mod 8;
 
       if State = DRAGON_SPITTING then
@@ -447,7 +437,7 @@ begin
       else if State = DRAGON_THROWN then
       begin
         Counter := 0;
-        Trail[TrailPos] := (OldDir + 1) mod 8;
+        Trail[TrailPos] := (OldDirection + 1) mod 8;
 
         if SpeedX > 0 then
           Dec(SpeedX);
@@ -482,7 +472,7 @@ begin
         end
         else
         begin
-          Trail[TrailPos] := OldDir;
+          Trail[TrailPos] := OldDirection;
           SpeedX := 0;
           SpeedY := 0;
         end;
@@ -556,7 +546,7 @@ begin
           Phase := 0;
         end;
 
-        Trail[TrailPos] := OldDir;
+        Trail[TrailPos] := OldDirection;
       end
       else if State = DRAGON_WON then
       begin
@@ -568,7 +558,7 @@ begin
       end
       else if State = DRAGON_RISING then
       begin
-        Trail[TrailPos] := OldDir;
+        Trail[TrailPos] := OldDirection;
         Height := RiseTab[Phase];
         Inc(Phase);
 
@@ -584,7 +574,7 @@ begin
         { beaten: it spins and falls, faster and faster (DirX is the speed), and goes home }
         Dec(Height, DirX);
         Inc(DirX);
-        Trail[TrailPos] := (OldDir + 1) mod 8;
+        Trail[TrailPos] := (OldDirection + 1) mod 8;
 
         if Height <= 0 then
         begin
@@ -719,32 +709,31 @@ begin
       if not EnemyAlive then
         IslandResult := RESULT_WON;
 
-      if not DebugMode and (Turn > 384) and (Sides[0].Count[KIND_HOME] + Sides[0].Count[KIND_PEASANT] = 0) then
+      if not DebugMode and (Turn > 6 * YEAR) and (Sides[0].Count[KIND_HOME] + Sides[0].Count[KIND_PEASANT] = 0) then
         IslandResult := RESULT_LOST;
 
-      if (Turn mod 16 = 0) and (Players[0].Money div 64 <> MoneyShown) then
+      if (Turn mod 16 = 0) and (Players[0].Money div DOLLAR <> MoneyShown) then
         ShowMoney(0);
 
-      { a year has 64 turns }
-      if Turn mod 64 = 0 then
+      if Turn mod YEAR = 0 then
       begin
         Inc(Settings.IslandYears);
 
-        if Turn = 1920 then
+        if Turn = 30 * YEAR then
         begin
           AddMessage(Messages[Language, 55]^);
           RequestSound(7, 100);
         end;
 
-        if Turn = 25600 then
+        if Turn = 400 * YEAR then
         begin
           EnemyBuilds := False;
           AddMessage(Messages[Language, 56]^);
           RequestSound(7, 100);
         end;
 
-        { the second test can't be reached with an island above 4, so the bonus never rises by 24 }
-        if Turn mod 6400 = 0 then
+        { islands from 5 on pass the first test already, so the bonus never rises by 24 }
+        if Turn mod (100 * YEAR) = 0 then
           if Island >= 3 then
             Inc(Settings.EnemyBonus, 8)
           else if Island >= 5 then
@@ -790,7 +779,7 @@ begin
   ClearAreas;
 
   for I := 0 to 3 do
-    with Images[I + 17] do
+    with Images[I + FLAG_IMAGES] do
     begin
       DrawButton(I * 48 + 64 - 4, 76, I * 48 + 64 + 34, 104, 2, I + 2);
       DrawSprite(I * 48 + 64, 80, W div 4, H, Data);

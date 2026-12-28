@@ -1,8 +1,11 @@
-{ Included in ISLE.PAS: segment 1000, third part. The orders of units, the control window of an object, shots and
-  explosions, and the turn that every object on the map gets in each round of the game.
+{ Included in ISLE.PAS, the third part of the main program: the orders of units, the control window of an object,
+  shots and explosions, and the turn that every object on the map gets in each round of the game.
 
-  Kinds below 16 are not things that can be fought: free slots, ruins, dying units, missiles and other effects. An
-  object with ORDER_TRAIN is inside the building that its Resident names. }
+  An object with ORDER_TRAIN is inside the building that its Resident names. }
+
+const
+  FIRST_TARGET = 16;       { kinds below it can't be fought: free slots, ruins, dying units, missiles, effects }
+  LONG_BOW_STRENGTH = 5;   { of a new one; otherwise it is an archer }
 
 { Turns a finished building into a site that nobody builds on, so that it falls down by itself. }
 { FUNCTION: ISLE 1000:6155 RuinBuilding }
@@ -127,14 +130,14 @@ const
   SC_2 = 3; SC_6 = 7; SC_R = 19;
 var
   SlotX, ObjNo, K, J: Integer;
-  Unused1: Integer;  { never used, as Unused2 }
+  Unused1: Integer;
   Unused2, Nth, Key: Byte;
   OrderNo: ShortInt;
   Allowed: array[ORDER_BUILD..ORDER_WAIT_ATTACK] of Boolean;
   Inside: array[1..6] of Integer;
   Building: ShortInt;
   S: string[20];
-  Grey1, Grey2: Boolean;
+  CantBuy1, CantBuy2: Boolean;
   Unit1, Unit2: ShortInt;
   Search: Boolean;
 begin
@@ -187,7 +190,7 @@ begin
         Allowed[ORDER_GO] := True;
         K := 0;
 
-        if Language = 1 then
+        if Language = HEBREW then
         begin
           LineWidth := 190;
           { logical 'נזק   :' }
@@ -212,16 +215,17 @@ begin
             DrawTextAligned(64, 116, #$89#$98#$89' '#$9A#$83#$8E#$92' : '#$84#$83#$85#$97#$94, 0)
           else
             { logical 'פקודה : ' }
-            DrawTextAligned(64, 116, OrderNames[1, Objects[ObjNo].Order] + ' : '#$84#$83#$85#$97#$94, 0);
+            DrawTextAligned(64, 116, OrderNames[HEBREW, Objects[ObjNo].Order] + ' : '#$84#$83#$85#$97#$94, 0);
 
           for OrderNo := ORDER_BUILD to ORDER_GO do
             if Allowed[OrderNo] then
             begin
               if (OrderNo = ORDER_FOLLOW) and (Objects[ObjNo].Resident = -1) then
                 { logical 'שחרר' }
-                DrawTextButton(K * 48 + 64, 127, 0, ScanOfChar[OrderNames[0, OrderNo][1]], #$98#$98#$87#$99)
+                DrawTextButton(K * 48 + 64, 127, 0, ScanOfChar[OrderNames[ENGLISH, OrderNo][1]], #$98#$98#$87#$99)
               else
-                DrawTextButton(K * 48 + 64, 127, 0, ScanOfChar[OrderNames[0, OrderNo][1]], OrderNames[1, OrderNo]);
+                DrawTextButton(K * 48 + 64, 127, 0, ScanOfChar[OrderNames[ENGLISH, OrderNo][1]],
+                  OrderNames[HEBREW, OrderNo]);
 
               Inc(K);
             end;
@@ -244,15 +248,16 @@ begin
           if (Objects[ObjNo].Order = ORDER_TRAIN) and (Objects[ObjNo].Kind = KIND_ARCHER) then
             DrawText(64, 116, 'Order: defend castle')
           else
-            DrawText(64, 116, 'Order: ' + OrderNames[0, Objects[ObjNo].Order]);
+            DrawText(64, 116, 'Order: ' + OrderNames[ENGLISH, Objects[ObjNo].Order]);
 
           for OrderNo := ORDER_BUILD to ORDER_GO do
             if Allowed[OrderNo] then
             begin
               if (OrderNo = ORDER_FOLLOW) and (Objects[ObjNo].Resident = -1) then
-                DrawTextButton(K * 60 + 64, 127, 0, ScanOfChar[OrderNames[0, OrderNo][1]], 'Let go')
+                DrawTextButton(K * 60 + 64, 127, 0, ScanOfChar[OrderNames[ENGLISH, OrderNo][1]], 'Let go')
               else
-                DrawTextButton(K * 60 + 64, 127, 0, ScanOfChar[OrderNames[0, OrderNo][1]], OrderNames[0, OrderNo]);
+                DrawTextButton(K * 60 + 64, 127, 0, ScanOfChar[OrderNames[ENGLISH, OrderNo][1]],
+                  OrderNames[ENGLISH, OrderNo]);
 
               Inc(K);
             end;
@@ -277,6 +282,7 @@ begin
               end
               else
                 AddMessage(Messages[Language, 2]^);
+
           SC_A:
             if Allowed[ORDER_ATTACK] then
             begin
@@ -284,9 +290,11 @@ begin
               Objects[ObjNo].Follow := 0;
               Objects[ObjNo].PostX := 0;
             end;
+
           SC_D:
             if Allowed[ORDER_DEFEND] then
               OrderDefend(ObjNo);
+
           SC_F:
             { a unit whose Resident is -1 follows the group commands }
             if Allowed[ORDER_FOLLOW] then
@@ -300,9 +308,11 @@ begin
                 OrderNo := ORDER_DEFEND;
                 Objects[ObjNo].Resident := -1;
               end;
+
           SC_W:
             if Allowed[ORDER_WORK] then
               OrderWork(@Objects[ObjNo]);
+
           SC_G:
             if Allowed[ORDER_GO] then
             begin
@@ -321,7 +331,7 @@ begin
         Unit2 := KIND_FREE;
         Str(Upkeep[Objects[ObjNo].Kind], S);
 
-        if Language = 0 then
+        if Language = ENGLISH then
         begin
           DrawText(64, 83, 'Damage  :');
           DrawGauge(Objects[ObjNo].InitDamage - Objects[ObjNo].Hp, Objects[ObjNo].InitDamage, 140, 83, 100, 8);
@@ -373,12 +383,14 @@ begin
                 Inc(K);
               end;
             end;
+
           KIND_MONASTERY..KIND_STABLES:
             begin
               { the units it trains; the second one comes with the later islands }
               case Objects[ObjNo].Kind of
                 KIND_MONASTERY:
                   Unit1 := KIND_MONK;
+
                 KIND_KNIGHTS:
                   begin
                     Unit1 := KIND_SWORDSMEN;
@@ -386,6 +398,7 @@ begin
                     if Settings.Level >= 6 then
                       Unit2 := KIND_RAM;
                   end;
+
                 KIND_ARCHERS:
                   begin
                     Unit1 := KIND_ARCHER;
@@ -393,6 +406,7 @@ begin
                     if Settings.Level >= 7 then
                       Unit2 := KIND_LONG_BOW;
                   end;
+
                 KIND_STABLES:
                   begin
                     Unit1 := KIND_CAVALRY;
@@ -400,6 +414,7 @@ begin
                     if Settings.Level >= 5 then
                       Unit2 := KIND_ELEPHANT;
                   end;
+
                 KIND_SECRET:
                   begin
                     Unit1 := KIND_SPY;
@@ -409,20 +424,20 @@ begin
                   end;
               end;
 
-              Grey2 := ArmySize(0) >= 25;
-              Grey1 := (Price[Unit1] * 64 > Players[Objects[ObjNo].Owner].Money) or Grey2;
-              Grey2 := Grey2 or (Unit2 <> KIND_FREE) and
-                (Price[Unit2] * 64 > Players[Objects[ObjNo].Owner].Money);
+              CantBuy2 := ArmySize(0) >= 25;
+              CantBuy1 := (Price[Unit1] * DOLLAR > Players[Objects[ObjNo].Owner].Money) or CantBuy2;
+              CantBuy2 := CantBuy2 or (Unit2 <> KIND_FREE) and
+                (Price[Unit2] * DOLLAR > Players[Objects[ObjNo].Owner].Money);
 
-              DrawBuyButton(64, 120, Unit1, SC_1, Ord(Grey1));
+              DrawBuyButton(64, 120, Unit1, SC_1, Ord(CantBuy1));
 
               if Unit2 <> KIND_FREE then
-                DrawBuyButton(144, 120, Unit2, SC_2, Ord(Grey2));
+                DrawBuyButton(144, 120, Unit2, SC_2, Ord(CantBuy2));
 
-              if Grey2 then
+              if CantBuy2 then
                 Unit2 := KIND_FREE;
 
-              if Grey1 then
+              if CantBuy1 then
                 Unit1 := KIND_FREE;
             end;
         end;
@@ -449,13 +464,13 @@ begin
         else if (Key = SC_1) and (Unit1 <> KIND_FREE) then
         begin
           Objects[ObjNo].ToTrain := Unit1;
-          Dec(Players[Objects[ObjNo].Owner].Money, Price[Unit1] * 64);
+          Dec(Players[Objects[ObjNo].Owner].Money, Price[Unit1] * DOLLAR);
           ShowMoney(0);
         end
         else if (Key = SC_2) and (Unit2 <> KIND_FREE) then
         begin
           Objects[ObjNo].ToTrain := Unit2;
-          Dec(Players[Objects[ObjNo].Owner].Money, Price[Unit2] * 64);
+          Dec(Players[Objects[ObjNo].Owner].Money, Price[Unit2] * DOLLAR);
           ShowMoney(0);
         end;
       end;
@@ -463,7 +478,7 @@ begin
   until Key <> SC_SPACE;
 end;
 
-{ The authors' debug window: the fields of the objects at a point, one object at a time. Player is not used. }
+{ A window for debugging: the fields of the objects at a point, one object at a time. Player is not used. }
 { FUNCTION: ISLE 1000:7563 ShowObjectDebug }
 procedure ShowObjectDebug(X, Y: Integer; Player: Byte);
 var
@@ -481,21 +496,25 @@ begin
 
     OpenWindow(32, 18, 288, 169);
 
-    Str(Players[Objects[ObjNo].Owner].Money div 64, S);
+    Str(Players[Objects[ObjNo].Owner].Money div DOLLAR, S);
     DrawText(69, 20, 'money:' + S);
     Str(Sides[Objects[ObjNo].Owner].Count[KIND_PEASANT], S);
     DrawText(69, 30, 'totpeasant:' + S);
-    DrawText(68, 40, KindNames[Objects[ObjNo].Kind] + ':' + OrderNames[0, Objects[ObjNo].Order]);
+    DrawText(68, 40, KindNames[Objects[ObjNo].Kind] + ':' + OrderNames[ENGLISH, Objects[ObjNo].Order]);
 
     case Objects[ObjNo].Mode of
       MODE_OBSTACLE:
         S := 'Obstacle';
+
       MODE_DUCH:
         S := 'Duch';
+
       MODE_BUZZER:
         S := 'Buzzer';
+
       MODE_ORDER_DONE:
         S := 'Order done';
+
       MODE_READY:
         S := 'Ready';
       else
@@ -534,17 +553,17 @@ end;
 { Shoots a missile from (X, Y) at an object. The picture of the shooter (Pose) gives the direction. The missile
   belongs to side 0 whoever shoots it, so ObjectTurn always looks at the race of side 1 when it may miss. }
 { FUNCTION: ISLE 1000:7ab2 Shoot }
-procedure Shoot(Target, X, Y, FirstPicture, Strength, Pose, Facing: Integer);
+procedure Shoot(Target, X, Y, FirstImage, Strength, Pose, Facing: Integer);
 var
-  DistX, DistY: Integer;
+  DistanceX, DistanceY: Integer;
 begin
   RequestSoundAt(0, X, Y);
-  NewObject(X, Y, FirstPicture, KIND_MISSILE, ORDER_NONE, False, 0, 10, Strength);
+  NewObject(X, Y, FirstImage, KIND_MISSILE, ORDER_NONE, False, 0, 10, Strength);
 
   Objects[Gac].Mode := MODE_SHOOTING;
   Objects[Gac].Resident := Target;
-  DistX := Objects[Target].X - X;
-  DistY := Objects[Target].Y - Y;
+  DistanceX := Objects[Target].X - X;
+  DistanceY := Objects[Target].Y - Y;
   Objects[Gac].Facing := 0;
 
   case Pose of
@@ -554,20 +573,22 @@ begin
         Objects[Gac].StepY := 8;
         Objects[Gac].StepX := 0;
       end;
+
     11:
       begin
         Objects[Gac].Ci := 4;
         Objects[Gac].StepY := -8;
         Objects[Gac].StepX := 0;
       end;
+
     13:
       begin
-        if Abs(DistY) * 2 < Abs(DistX) then
+        if Abs(DistanceY) * 2 < Abs(DistanceX) then
         begin
           Objects[Gac].Ci := 2;
           Objects[Gac].StepY := 0;
         end
-        else if DistY < 0 then
+        else if DistanceY < 0 then
         begin
           Objects[Gac].StepY := -8;
           Objects[Gac].Ci := 3;
@@ -718,32 +739,32 @@ end;
 { FUNCTION: ISLE 1000:7f77 ExplodeAt }
 procedure ExplodeAt(X, Y: Integer);
 var
-  Dist, DistY, I: Integer;
-  P: PObject;
+  Distance, DistanceY, I: Integer;
+  Obj: PObject;
 begin
   I := 1;
-  P := @Objects[1];
+  Obj := @Objects[1];
   RequestSoundAt(9, X, Y);
 
   while I <= Acn do
   begin
-    if (P^.Kind >= 16) and (P^.Order <> ORDER_TRAIN) then
+    if (Obj^.Kind >= FIRST_TARGET) and (Obj^.Order <> ORDER_TRAIN) then
     begin
-      Dist := Abs(P^.X - X);
-      DistY := Abs(P^.Y - Y) * 2;
+      Distance := Abs(Obj^.X - X);
+      DistanceY := Abs(Obj^.Y - Y) * 2;
 
-      if Dist < DistY then
-        Dist := DistY;
+      if Distance < DistanceY then
+        Distance := DistanceY;
 
-      if Dist < 64 then
-        if 64 - Dist < P^.Hp then
-          P^.Hp := P^.Hp - 64 + Dist
+      if Distance < 64 then
+        if 64 - Distance < Obj^.Hp then
+          Obj^.Hp := Obj^.Hp - 64 + Distance
         else
-          P^.Hp := 0;
+          Obj^.Hp := 0;
     end;
 
     Inc(I);
-    Inc(Word(P), SizeOf(TObject));
+    Inc(Word(Obj), SizeOf(TObject));
   end;
 
   for I := 0 to 1 do
@@ -787,35 +808,41 @@ begin
   case Island of
     1:
       Crew[KIND_SWORDSMEN] := 2;
+
     2:
       begin
         Crew[KIND_SWORDSMEN] := 3;
         Crew[KIND_ARCHER] := 3;
         Crew[KIND_PEASANT] := 3;
       end;
+
     3, 4:
       begin
         Crew[KIND_SWORDSMEN] := 1;
         Crew[KIND_CAVALRY] := 2;
         Crew[KIND_ARCHER] := 2;
       end;
+
     5:
       begin
         Crew[KIND_CAVALRY] := 3;
         Crew[KIND_ARCHER] := 2;
       end;
+
     6, 7:
       begin
         Crew[KIND_CAVALRY] := 1;
         Crew[KIND_ELEPHANT] := 1;
         Crew[KIND_ARCHER] := 2;
       end;
+
     8, 9:
       begin
         Crew[KIND_CAVALRY] := 1;
         Crew[KIND_ELEPHANT] := 1;
         LongBows := 2;
       end;
+
     10:
       begin
         Crew[KIND_CAVALRY] := 1;
@@ -844,7 +871,7 @@ begin
   for I := 1 to LongBows do
   begin
     NewUnit(X, Y, UnitPic[KIND_LONG_BOW], KIND_ARCHER, ORDER_GO, Side);
-    Objects[Gac].Strength := 5;
+    Objects[Gac].Strength := LONG_BOW_STRENGTH;
     Objects[Gac].Dx := X + 16 + Random(32) * 2;
     Objects[Gac].Dy := Random(32) + Y - 16;
 
@@ -870,7 +897,7 @@ begin
 
     if Goal^.IsBuilding then
     begin
-      if Goal^.Kind < 16 then
+      if Goal^.Kind < FIRST_TARGET then
         Order := ORDER_NONE
       else
       begin
@@ -901,6 +928,7 @@ begin
                     Mode := MODE_READY;
                   end;
                 end;
+
               KIND_TOWER:
                 if Goal^.Occupants < Goal^.Capacity then
                 begin
@@ -983,10 +1011,10 @@ begin
   Objects[ObjNo].Hp := 0;
   Objects[ObjNo].Order := ORDER_TRAIN;
 
-  if Objects[Building].Ii = 62 then
+  if Objects[Building].Ii = CASTLE_IMAGE then
   begin
     NewObject(Objects[Building].X - 4 + Random(3) * 4, Objects[ObjNo].Y + 1,
-      Objects[ObjNo].Owner * SIDE_PICTURES + 141, KIND_PARTICLE, ORDER_NONE, False, 0, 0, 0);
+      Objects[ObjNo].Owner * SIDE_IMAGES + 141, KIND_PARTICLE, ORDER_NONE, False, 0, 0, 0);
     Objects[Gac].Mode := MODE_DUCH;
     Objects[Gac].Ci := 6;
     Objects[Gac].Follow := 4;
@@ -1001,17 +1029,16 @@ begin
   if GroupCommand <> 0 then
     with Objects[ObjNo] do
     begin
-      if GroupCommand = 9 then
+      if GroupCommand = COMMAND_RELEASE then
         Resident := 0;
 
       if GroupCommand = ORDER_GO then
         OrderUnitTo(ObjNo, Dragons[0].X, Dragons[0].Y, True)
-      else if GroupCommand = ORDER_ATTACK then
-        if Kind <> KIND_RAM then
-        begin
-          Order := ORDER_ATTACK;
-          Follow := 0;
-        end;
+      else if (GroupCommand = ORDER_ATTACK) and (Kind <> KIND_RAM) then
+      begin
+        Order := ORDER_ATTACK;
+        Follow := 0;
+      end;
 
       if GroupCommand = ORDER_DEFEND then
         OrderDefend(ObjNo);
@@ -1023,7 +1050,7 @@ end;
 procedure TrainUnit(ObjNo: Integer);
 begin
   with Objects[ObjNo] do
-    if (Objects[Resident].Ii = 62) and (StrengthOf[1, Kind] > Strength) then
+    if (Objects[Resident].Ii = CASTLE_IMAGE) and (Strength < StrengthOf[1, Kind]) then
     begin
       Inc(WorkLeft);
 
@@ -1032,7 +1059,7 @@ begin
         WorkLeft := 0;
         Inc(Strength);
 
-        if StrengthOf[1, Kind] = Strength then
+        if Strength = StrengthOf[1, Kind] then
           LeaveBuilding(ObjNo);
       end;
     end;
@@ -1044,10 +1071,10 @@ end;
 procedure SoldierTurn(ObjNo, SpeedX, SpeedY: Integer);
 var
   Enemy: Integer;
-  P: PObject;
-  Unused: Integer;  { never used }
+  Obj: PObject;
+  Unused: Integer;
 begin
-  P := @Objects[ObjNo];
+  Obj := @Objects[ObjNo];
 
   with Objects[ObjNo] do
   begin
@@ -1083,7 +1110,7 @@ begin
         Mode := MODE_READY;
         OrderDefault(ObjNo);
       end
-      else if Objects[Resident].Kind < 16 then
+      else if Objects[Resident].Kind < FIRST_TARGET then
         KillUnit(ObjNo, 13)
       else
         TrainUnit(ObjNo);
@@ -1109,7 +1136,7 @@ begin
     else if Order = ORDER_GO_TO then
       GoToObject(ObjNo)
     else if Order = ORDER_ATTACK then
-      PursueUnit(P)
+      PursueUnit(Obj)
     else if (Order = ORDER_DEFEND) or (Order = ORDER_WAIT_ATTACK) then
       HoldPost(ObjNo)
     else
@@ -1126,7 +1153,7 @@ begin
         RequestSoundAt(1, X, Y);
         Dec(Sides[Owner].Count[Kind]);
         Inc(Sides[1 - Owner].Count[Kind]);
-        Ii := (1 - Owner * 2) * SIDE_PICTURES + Ii;
+        Ii := Ii + (1 - Owner * 2) * SIDE_IMAGES;
         Owner := 1 - Owner;
       end
       else
@@ -1197,11 +1224,11 @@ end;
 procedure ObjectTurn(ObjNo: Integer);
 var
   Cost: Integer;
-  P: PObject;
+  Obj: PObject;
 begin
-  P := @Objects[ObjNo];
+  Obj := @Objects[ObjNo];
 
-  with P^ do
+  with Obj^ do
   begin
     if Kind = KIND_FREE then
       Exit;
@@ -1216,13 +1243,13 @@ begin
     begin
       Cost := Upkeep[Kind];
 
-      { an owner who cannot pay loses the building, and is left with 64, which is shown as 1 }
+      { an owner who cannot pay loses the building, and is left with a dollar }
       if Players[Owner].Money >= Cost then
         PayUpkeep(Owner, Cost)
       else
       begin
         RuinBuilding(ObjNo);
-        Players[Owner].Money := 64;
+        Players[Owner].Money := DOLLAR;
         AddMessage(Messages[Language, 3]^);
       end;
 
@@ -1245,13 +1272,16 @@ begin
           end
           else
             Inc(NextStage);
+
       KIND_GONE, KIND_RUBBLE:
         if Resident = 0 then
           Kind := KIND_FREE
         else
           Dec(Resident);
+
       KIND_TOWER, KIND_TEMPLE, KIND_STATUE:
         BuildingStands(ObjNo);
+
       KIND_PARTICLE:
         if Mode = MODE_PUFF then
         begin
@@ -1276,6 +1306,7 @@ begin
           if StepY > 8 then
             Kind := KIND_FREE;
         end;
+
       KIND_MOVING:
         if Ci < 3 then
         begin
@@ -1289,6 +1320,7 @@ begin
         end
         else
           Kind := KIND_FREE;
+
       KIND_SHIP:
         { a ship is two objects; Follow is the rear half }
         if Mode = MODE_SHIP_REAR then
@@ -1333,6 +1365,7 @@ begin
             X := X - 2;
             Dec(Objects[Follow].X, 2);
           end;
+
       KIND_BLAST:
         begin
           if (Ci = 0) and (Mode <> MODE_BUZZER) then
@@ -1343,6 +1376,7 @@ begin
           if Ci = 5 then
             Kind := KIND_FREE;
         end;
+
       KIND_UNCLAIMED:
         begin
           { a fountain belongs to the first who comes to it }
@@ -1362,6 +1396,7 @@ begin
             Ci := 0;
           end;
         end;
+
       KIND_HEALING, KIND_OIL:
         if Hp = 0 then
         begin
@@ -1378,6 +1413,7 @@ begin
           if Kind = KIND_OIL then
             Inc(Players[Owner].Money, 4);
         end;
+
       KIND_TIMED:
         begin
           Dec(Hp);
@@ -1385,6 +1421,7 @@ begin
           if Hp = 0 then
             Kind := KIND_FREE;
         end;
+
       KIND_FIRE_BALL:
         begin
           Inc(StepY);
@@ -1399,6 +1436,7 @@ begin
             Mode := MODE_FIGHTING;
           end;
         end;
+
       KIND_MISSILE:
         { Hp is the time it has left, Resident its target }
         if Ci = 5 then
@@ -1409,13 +1447,13 @@ begin
           Kind := KIND_FREE
         else
         begin
-          if Objects[Resident].Kind < 16 then
+          if Objects[Resident].Kind < FIRST_TARGET then
             Mode := MODE_BUZZER;
 
           if Mode <> MODE_BUZZER then
             if Abs(X - Objects[Resident].X) <= 26 then
               if Abs(Y - Objects[Resident].Y) <= 8 then
-                { a spy, a ninja, or a unit of a side of race 2 often gets away }
+                { a spy or a ninja often gets away; when side 1 is of race 2, one shot in three misses anyway }
                 if ((Objects[Resident].Kind = KIND_SPY) and (Random(4) > 0)) or
                   ((Objects[Resident].Kind = KIND_NINJA) and (Random(6) > 0)) or
                   ((Players[1 - Owner].Race = 2) and (Random(3) = 0)) then
@@ -1460,6 +1498,7 @@ begin
           if Hp = 0 then
             Kind := KIND_FREE;
         end;
+
       KIND_MONASTERY..KIND_STABLES:
         if BuildingStands(ObjNo) then
         begin
@@ -1470,7 +1509,7 @@ begin
               Plan.WantUnit := KIND_LONG_BOW;
 
             ToTrain := Plan.WantUnit;
-            Dec(Players[1].Money, Price[Plan.WantUnit] * 64);
+            Dec(Players[1].Money, Price[Plan.WantUnit] * DOLLAR);
             Plan.WantUnit := 0;
           end;
 
@@ -1479,14 +1518,14 @@ begin
             if ToTrain = KIND_LONG_BOW then
             begin
               NewUnit(X, Y + 1, UnitPic[KIND_LONG_BOW], KIND_ARCHER, ORDER_NONE, Owner);
-              Objects[Gac].Strength := 5;
+              Objects[Gac].Strength := LONG_BOW_STRENGTH;
             end
             else
               NewUnit(X, Y + 1, UnitPic[ToTrain], ToTrain, ORDER_NONE, Owner);
 
             ToTrain := 0;
 
-            { this also takes the 5 of a long bow away again }
+            { this also takes the extra strength of a long bow away again }
             if (Owner = 0) and (Players[0].Race = 1) then
               Objects[Gac].Strength := (StrengthOf[1, Objects[Gac].Kind] + StrengthOf[0, Objects[Gac].Kind]) div 2
             else if Owner = 1 then
@@ -1500,9 +1539,11 @@ begin
             end;
           end;
         end;
+
       KIND_WIND_MILL:
         if BuildingStands(ObjNo) then
           Ci := (Ci + 1) mod 3;
+
       KIND_SITE:
         if BuildingStands(ObjNo) then
         begin
@@ -1534,6 +1575,7 @@ begin
             end;
           end;
         end;
+
       KIND_DYING:
         begin
           Dec(Resident);
@@ -1542,6 +1584,7 @@ begin
           if Resident = 0 then
             Kind := KIND_FREE;
         end;
+
       KIND_MONK:
         if Hp = 0 then
           KillUnit(ObjNo, 8)
@@ -1554,7 +1597,7 @@ begin
             Order := ORDER_NONE;
             Mode := MODE_READY;
           end
-          else if Objects[Resident].Kind < 16 then
+          else if Objects[Resident].Kind < FIRST_TARGET then
             KillUnit(ObjNo, 8)
           else
             TrainUnit(ObjNo);
@@ -1588,6 +1631,7 @@ begin
 
           MoveOrHarvest(ObjNo, 2, 1);
         end;
+
       KIND_RAM:
         if Hp = 0 then
           KillUnit(ObjNo, 11)
@@ -1615,6 +1659,7 @@ begin
 
           MoveOrHarvest(ObjNo, 2, 1);
         end;
+
       KIND_ARCHER:
         if Hp = 0 then
           KillUnit(ObjNo, 13)
@@ -1629,7 +1674,7 @@ begin
             Mode := MODE_READY;
             Ci := Ci - 9;
           end
-          else if StrengthOf[0, KIND_ARCHER] = Strength then
+          else if Strength = StrengthOf[0, KIND_ARCHER] then
             Shoot(SiteOrShot, X, Y, 105, Strength, Ci, Facing)
           else
             Shoot(SiteOrShot, X, Y, 113, Strength, Ci, Facing);
@@ -1671,22 +1716,27 @@ begin
               Mode := MODE_READY;
               OrderDefault(ObjNo);
             end
-            else if Objects[Resident].Kind < 16 then
+            else if Objects[Resident].Kind < FIRST_TARGET then
               KillUnit(ObjNo, 13);
           end
           else if Order = ORDER_ATTACK then
-            PursueBuilding(P);
+            PursueBuilding(Obj);
 
           MoveArcher(ObjNo, 2, 1);
         end;
+
       KIND_SWORDSMEN:
         SoldierTurn(ObjNo, 2, 1);
+
       KIND_NINJA, KIND_SPY:
         SoldierTurn(ObjNo, 4, 2);
+
       KIND_ELEPHANT:
         SoldierTurn(ObjNo, 2, 1);
+
       KIND_CAVALRY:
         SoldierTurn(ObjNo, 6, 3);
+
       KIND_PEASANT:
         if Hp = 0 then
           KillUnit(ObjNo, 19)
@@ -1694,18 +1744,18 @@ begin
           StandInFight(ObjNo, 18)
         else if Mode = MODE_BUILDING then
         begin
-          if Objects[SiteOrShot].Kind < 16 then
+          if Objects[SiteOrShot].Kind < FIRST_TARGET then
           begin
             Mode := MODE_READY;
             SiteOrShot := 0;
             Order := ORDER_NONE;
-            OrderWork(P);
+            OrderWork(Obj);
           end
           else if Objects[SiteOrShot].Kind <> KIND_SITE then
           begin
             Mode := MODE_READY;
             Order := ORDER_NONE;
-            OrderWork(P);
+            OrderWork(Obj);
           end
           else
           begin
@@ -1734,16 +1784,16 @@ begin
             end;
 
             if Mode <> MODE_HARVEST then
-              StrollNearPost(P);
+              StrollNearPost(Obj);
 
             { the computer builds where one of its farmers happens to be }
-            if (Owner = 1) and (Plan.WantBuilding > KIND_HOME) and (Players[1].Money > 32000) then
-              if CanBuildAt(X, Y, Plan.WantBuilding) then
-              begin
-                StartBuilding(ObjNo, Plan.WantBuilding);
-                Plan.WantBuilding := 0;
-                Exit;
-              end;
+            if (Owner = 1) and (Plan.WantBuilding > KIND_HOME) and (Players[1].Money > 500 * DOLLAR) and
+              CanBuildAt(X, Y, Plan.WantBuilding) then
+            begin
+              StartBuilding(ObjNo, Plan.WantBuilding);
+              Plan.WantBuilding := 0;
+              Exit;
+            end;
 
             Inc(Players[Owner].Money, 4);
             Inc(Players[Owner].Income, 4);
@@ -1768,7 +1818,7 @@ begin
             if CanBuildAt(X, Y, KIND_HOME) then
               StartBuilding(ObjNo, KIND_HOME)
             else if Mode = MODE_ORDER_DONE then
-              OrderWork(P);
+              OrderWork(Obj);
 
             if Mode = MODE_READY then
               Mode := MODE_DUCH;
@@ -1776,7 +1826,7 @@ begin
           else if Order = ORDER_GO_TO then
             GoToObject(ObjNo)
           else if (Owner = 1) and not DebugMode then
-            OrderWork(P);
+            OrderWork(Obj);
 
           MoveOrHarvest(ObjNo, 2, 1);
 

@@ -1,5 +1,5 @@
 unit Screens;
-{ Dragon Isles' full-screen scenes: segment 1c2a. The title, the credits, the ships at sea before an island, the
+{ Dragon Isles' full-screen scenes. The title, the credits, the ships at sea before an island, the
   ending, and the table of best scores (SCORE.DAT). All of them paint on the hidden page and let it run in over the
   shown one; video page 2 keeps a clean copy of the backdrop, from which moving pictures and fading texts are wiped. }
 {$S+,X+}
@@ -54,7 +54,7 @@ const
 type
   TDragonPart = record
     X, Y: Integer;
-    Spare1, Spare2: Integer;  { never used }
+    Spare1, Spare2: Integer;
   end;
 
 { Prints a text in centred lines of 27 characters. Y is the middle of the block of lines. }
@@ -481,7 +481,8 @@ begin
 end;
 
 { The title: a dragon's head flies past far away, another one nearer, then a whole dragon with its rider rises, hovers
-  and flies off, and the name of the game appears. A key ends the part that is running, not the scene. }
+  and flies off, and the name of the game appears. A key skips the
+  flights that are left, each after one picture; the title picture itself still waits. }
 { FUNCTION: ISLE 1c2a:0cd2 scr_TitleScene }
 procedure TitleScene;
 var

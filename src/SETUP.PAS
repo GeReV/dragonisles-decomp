@@ -1,8 +1,8 @@
 program Setup;
 { SETUP.EXE, Dragon Isles' setup program: asks for the language and the kind of sound, and writes the two answers to
-  setup.dat, which ISLE.EXE requires (docs/formats/SAVES.md). It always speaks Hebrew. The text is in visual order, last
-  letter first, in the CP862 character set, and Print aligns it with the right edge; the comments give it in reading
-  order. }
+  setup.dat, which ISLE.EXE requires (docs/formats/SAVES.md). It always speaks Hebrew. The text is in visual order,
+  last letter first, in the CP862 character set, and Print aligns it with the right edge; the comments give it in
+  reading order. }
 {$S+,I+}
 uses Crt;
 
@@ -29,7 +29,7 @@ end;
 procedure Ask(Count: Integer);
 begin
   { logical 'בחירתך (1..Count) ?' }
-  Print('? (1..' + Chr(Count + 48) + ') '#$8A#$9A#$98#$89#$87#$81);
+  Print('? (1..' + Chr(Count + Ord('0')) + ') '#$8A#$9A#$98#$89#$87#$81);
 
   repeat
     Choice := ReadKey;
@@ -40,7 +40,7 @@ begin
       Print('.'#$8C#$88#$85#$81' '#$8C#$85#$87#$9A#$80);
       Halt;
     end;
-  until (Choice >= '1') and (Choice <= Chr(Count + 48));
+  until (Choice >= '1') and (Choice <= Chr(Count + Ord('0')));
 end;
 
 { FUNCTION: SETUP 1000:0220 entry }
@@ -62,7 +62,7 @@ begin
   { logical '3. ללא קולות' }
   Print('                  '#$9A#$85#$8C#$85#$97' '#$80#$8C#$8C' .3         ');
   Ask(3);
-  Settings.Sound := Ord(Choice) - 48;
+  Settings.Sound := Ord(Choice) - Ord('0');
 
   Assign(F, 'setup.dat');
   {$I-}

@@ -18,7 +18,7 @@ entry,name
 1000:0cc2,ShufflePeoples
 1000:0d50,DrawPointer
 1000:0d7e,ShowFrame
-1000:0d98,CenterViewOn
+1000:0d98,CentreViewOn
 1000:0e3f,MoveFountain
 1000:0f34,NewFountain
 1000:102b,CloneImages
@@ -254,7 +254,7 @@ entry,name
 22ef:1299,TimerSetRate
 22ef:12be,TimerInstall
 22ef:1302,TimerRemove
-22ef:1315,snd_Int8Handler
+22ef:1315,Int8Handler
 242a:0000,mou_CallDriver
 242a:0069,mou_Detect
 242a:00e5,mou_ClearAreas

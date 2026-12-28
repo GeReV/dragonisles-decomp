@@ -1,6 +1,6 @@
 unit Lang;
-{ Dragon Isles' texts in English and Hebrew: segment 22df. Hebrew is stored in visual order, last letter first, in
-  the CP862 character set; the comments give it in reading order.
+{ Dragon Isles' texts in English and Hebrew. Hebrew is stored in visual order, last letter first, in the CP862
+  character set; the comments give it in reading order.
 
   Messages[Language, n] is message n; Stories[Language, n] is a story text, in rows of 27 characters without line
   ends. Some texts have a longer maximum length than they need, and the gaps between them come from that. }
@@ -11,8 +11,10 @@ type
   PString = ^string;
 
 const
+  ENGLISH = 0; HEBREW = 1;
+
   { GLOBAL: ISLE 2690:09d6 lng_Language }
-  Language: ShortInt = 1;
+  Language: ShortInt = HEBREW;
   { GLOBAL: ISLE 2690:09d8 lng_Msg01En }
   Msg01En: string[10] = 'destroyed.';
   { GLOBAL: ISLE 2690:09e4 lng_Msg02En }
@@ -561,21 +563,22 @@ const
      @Story13Heb, @Story04Heb));
 
 var
-  { GLOBAL: ISLE 2690:cce4 lng_SideNames }
   { [0] is the player's name, [1..4] the enemy peoples }
+  { GLOBAL: ISLE 2690:cce4 lng_SideNames }
   SideNames: array[0..4] of string[16];
 
 procedure SetLanguage(NewLanguage: ShortInt);
 
 implementation
 
+{ Chooses the language, and names the enemy peoples in it. The name of the player is cleared. }
 { FUNCTION: ISLE 22df:003d lng_SetLanguage }
 procedure SetLanguage(NewLanguage: ShortInt);
 begin
   Language := NewLanguage;
   SideNames[0] := '';
 
-  if Language = 1 then
+  if Language = HEBREW then
   begin
     SideNames[1] := #$89#$90#$80#$89#$8C#$89#$80;  { logical 'איליאני' }
     SideNames[2] := #$89#$90#$97#$98#$89#$89#$84;  { logical 'היירקני' }
