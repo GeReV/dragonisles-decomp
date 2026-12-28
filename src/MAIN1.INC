@@ -887,7 +887,8 @@ begin
 end;
 
 { Draws a player's report: the people, and the income and expenses of the year. An oil fountain brings $4 a year, and
-  a home counts for $4 of "potential". }
+  a home counts for $4 of "potential". Income never includes the oil, so crops and totals show too little by that
+  much. }
 { FUNCTION: ISLE 1000:194f DrawReport }
 procedure DrawReport(Player: Byte);
 var

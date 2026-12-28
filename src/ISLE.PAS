@@ -33,7 +33,7 @@ const
   { 0 locked, 1 the first key combination is held, 2 the cheat keys work; it is 2 in every known copy }
   { GLOBAL: ISLE 2690:0002 CheatLevel }
   CheatLevel: Integer = 2;
-  { where the player starts on each island }
+  { where a test island would put the homes (StartIsland); in the game they have no effect }
   { GLOBAL: ISLE 2690:0004 StartX }
   StartX: array[1..10] of Integer = (400, 880, 720, 200, 800, 900, 900, 880, 700, 400);
   { GLOBAL: ISLE 2690:0018 StartY }

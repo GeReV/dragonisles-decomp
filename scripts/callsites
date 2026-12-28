@@ -20,11 +20,11 @@ function entry in its segment is decoded only up to that entry (warning), so cal
 the wrong function.
 
 Usage:
-  scripts/callsites 1c62:0a49                      by address
-  scripts/callsites eng_LoadSprite snd_PlaySong    by name (from the funcs CSV)
-  scripts/callsites --window 8 1c62:0a49           at most 8 instructions before each call (default 24)
-  scripts/callsites --csv 1ded:0c48 > sites.csv    one row per call: target,caller_entry,caller,call_addr,window
-  scripts/callsites --verify 1c62:0a49             also fail unless the set of calling functions equals
+  scripts/callsites 1000:0c2e                      by address
+  scripts/callsites eng_LoadImages snd_PlaySong    by name (from the funcs CSV)
+  scripts/callsites --window 8 1000:0c2e           at most 8 instructions before each call (default 24)
+  scripts/callsites --csv 22ef:0529 > sites.csv    one row per call: target,caller_entry,caller,call_addr,window
+  scripts/callsites --verify 1000:0c2e             also fail unless the set of calling functions equals
                                                    the CSV's `callers` column (Ghidra's call graph)
 Options: --exe FILE (default orig/released/ISLE.EXE), --funcs CSV (default symbols/ISLE/functions.csv),
   --header-bytes N (default 0x1820: e_cparhdr*16 of ISLE.EXE).

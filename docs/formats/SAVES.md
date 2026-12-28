@@ -14,7 +14,7 @@ Written by `SETUP.EXE`, read in one go at `1f50:0827`.
 | 1 | 1 | sound: 1 AdLib, 3 none, anything else PC speaker | `1f50:085a`, `086d` |
 
 The file is required: without it, or with only one byte, the game ends with an error. "No sound" is the speaker with a flag
-that keeps it silent.
+that silences its tunes; the sound effects are still heard, as nothing tests the flag for them.
 
 ## SCORE.DAT (170 bytes)
 

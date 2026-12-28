@@ -294,7 +294,7 @@ begin
   end;
 end;
 
-{ Charges a player and records the spending. The money can go below 0 here. }
+{ Charges a player and records the spending. The caller has checked that the money is enough. }
 { FUNCTION: ISLE 1000:3b26 PayUpkeep }
 procedure PayUpkeep(Player, Amount: Integer);
 begin

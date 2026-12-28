@@ -28,8 +28,8 @@ map nor the number of objects.
 | 9 | Isle of Wight | D9F1h | 76×67 | 96 |
 | 10 | ? | FEB3h | 37×27 | 31 |
 
-Each island ends where the next begins, and the tenth at the end of the file (67,660). Island 10 is loaded without its objects
-as a backdrop at `1000:bf3f`; as an island to play it is reached only with a cheat key.
+Each island ends where the next begins, and the tenth at the end of the file (67,660). Island 10 is the
+scene of the intro (`1000:be7d`), loaded with its objects; as an island to play it is reached only with a cheat key.
 
 The file is not all that stands on an island: `1000:00ea` adds one to three ships of the player at fixed places
 and one to seven fountains at random ones, and resets the players, the plan of the computer and the dragons.

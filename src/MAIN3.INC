@@ -714,7 +714,7 @@ begin
 end;
 
 { An explosion: everything within 64 points loses hit points, more when it is nearer, and the dragons in the air are
-  thrown aside. }
+  thrown aside, however far away they are. }
 { FUNCTION: ISLE 1000:7f77 ExplodeAt }
 procedure ExplodeAt(X, Y: Integer);
 var
