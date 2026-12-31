@@ -6,8 +6,8 @@ music by Roy Bar-Haim, published by BUG Multisystem Ltd.
 ![Title screen](.github/screenshot.png)
 
 The game was written in Borland Turbo Pascal 6.0. The Pascal source in this repository compiles with Turbo Pascal 6.0, and
-its timer module assembles with Turbo Assembler 2.0, to the original `ISLE.EXE` and `SETUP.EXE`, **byte for byte**, with one
-[documented difference](#the-known-difference) that is not code.
+its timer module assembles with Turbo Assembler 2.0, to the original `ISLE.EXE` and `SETUP.EXE`, **byte for byte**, except
+for two small differences that are not code (described in `scripts/lib/tpcmp/delta.py`).
 
 [superkof-decomp](https://github.com/GeReV/superkof-decomp) and [skate-decomp](https://github.com/GeReV/skate-decomp) do the
 same for Super Kof and The Skateboard Kid, two earlier games of the authors. Most of the tools here come from them.
@@ -38,19 +38,6 @@ The game plays in English or Hebrew. There are three ways to change between them
 - Press Tab on an island. This lasts until the program ends, and the names of the peoples stay in the language the game
   started in.
 
-## The known difference
-
-The source builds the files as Turbo Pascal writes them. The released files differ from that in two ways, neither of them code:
-
-- In the runtime library's notice, "Portions Copyright" has a small c in both EXEs, probably from the authors' own copy of the
-  library (`docs/RUNTIME.md`).
-- `ISLE.EXE` has 896 more bytes after its end, mostly spaces. DOS never loads them, and they are not the authors': they
-  hold the file's own size without them and several Windows file times of 12 and 13 July 2002. An unidentified Windows
-  program must have added them then or later.
-
-`make check` applies this difference with `scripts/release-delta`, and nothing else, and requires both results to be equal to
-the released files. `scripts/lib/tpcmp/delta.py` has the bytes.
-
 ## Layout
 
 | path | what |
@@ -72,7 +59,7 @@ the released files. `scripts/lib/tpcmp/delta.py` has the bytes.
 | `src/SETUP.PAS` | the setup program, `SETUP.EXE` |
 | `src/harness/` | small programs that build one unit at a time against the game's runtime (see Building) |
 | `scripts/pasbuild`, `scripts/asmbuild`, `scripts/tpcmp` | build a program of `src`; assemble `TIMER.ASM`; compare a build with the original (see Building) |
-| `scripts/release-delta` | applies the known difference to a build |
+| `scripts/release-delta` | applies the two known differences to a build |
 | `scripts/rsc-dump` | checks and decodes the data files |
 | `scripts/callsites` | lists the calls to a routine of `ISLE.EXE`, with the instructions before each |
 | `scripts/rtl-rawcheck` | byte-walks the runtime segments of a build against the original (see `docs/RUNTIME.md`) |
@@ -132,7 +119,7 @@ You need:
 
 ```sh
 make            # -> build/ISLE/ISLE.EXE and build/SETUP/SETUP.EXE (+ .MAP, TPC.LOG)
-make check      # build, apply the known difference, require both equal to the released files
+make check      # build, apply the two known differences, require both equal to the released files
 make compare    # build, then compare it routine by routine (below)
 make runtime    # build the runtime harness and check its runtime segments
 make test       # the test suites
@@ -180,7 +167,7 @@ scripts/tests/rsc-dump/run-tests             # the resource decoder
 ```
 
 The first suite builds the fixtures, the harnesses and the whole game, so it needs the toolchain and `orig/`. One test
-asserts that the build, with the known difference, is byte-identical to `orig/released/ISLE.EXE`.
+asserts that the build, with the known differences, is byte-identical to `orig/released/ISLE.EXE`.
 
 `scripts/lib/tpbuild/` comes from the author's tp-fidb project and is published here under this repository's license.
 
