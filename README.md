@@ -1,7 +1,7 @@
 # Dragon Isles — decompilation
 
 A source reconstruction of **Dragon Isles** (Hebrew: איי הדרקון), a 1993 MS-DOS strategy game by Udi and Yuval Aharoni with
-music by Roy Bar-Haim, published by BUG Multisystem Ltd. It plays in English or Hebrew.
+music by Roy Bar-Haim, published by BUG Multisystem Ltd.
 
 ![Title screen](.github/screenshot.png)
 
@@ -27,6 +27,16 @@ No game files are included. To use anything here you need your own copy of the g
 
 Put them in `orig/released/` at the repository root (`orig/` is git-ignored), with the `SETUP.DAT` that came with the game: it
 will not start without one. One circulating copy hides the game behind a loader; see `docs/LOADER.md`.
+
+## Language
+
+The game plays in English or Hebrew. There are three ways to change between them:
+
+- Run `SETUP.EXE`. It is in Hebrew only: the first question is the language (1 Hebrew, 2 English), the second the sound
+  (1 AdLib or Sound Blaster, 2 PC speaker, 3 none). It writes the answers to `SETUP.DAT`, which the game reads when it starts.
+- Edit `SETUP.DAT`. The first of its two bytes is the language: 0 is English, 1 is Hebrew.
+- Press Tab on an island. This lasts until the program ends, and the names of the peoples stay in the language the game
+  started in.
 
 ## The known difference
 
